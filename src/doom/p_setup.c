@@ -37,6 +37,7 @@
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "r_gpu.h"
 #include "p_rejectpad.h"
 
 #include "s_sound.h"
@@ -1396,6 +1397,10 @@ P_SetupLevel
     // preload graphics
     if (precache)
 	R_PrecacheLevel ();
+#ifdef __3DS__
+    GR_NewLevel ();
+    GR_Precache ();
+#endif
 
     //printf ("free memory: 0x%x\n", Z_FreeMemory());
 

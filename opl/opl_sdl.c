@@ -29,6 +29,11 @@
 #endif  // DISABLE_SDL2MIXER
 
 #include "opl3.h"
+#ifdef __3DS__
+#include <3ds.h>
+#include "../src/n3ds.h"
+#include "../src/perf.h"
+#endif
 
 #include "opl.h"
 #include "opl_internal.h"
@@ -169,6 +174,13 @@ static void FillBuffer(uint8_t *buffer, unsigned int nsamples)
     // SDL mix buffer.
     assert(nsamples < mixing_freq);
 
+#ifdef __3DS__
+    if (perf_nomusic)
+    {
+        return;
+    }
+#endif
+
     // OPL output is generated into temporary buffer and then mixed
     // (to avoid overflows etc.)
     OPL3_GenerateStream(&opl_chip, (int16_t *) mix_buffer, nsamples);
@@ -178,29 +190,19 @@ static void FillBuffer(uint8_t *buffer, unsigned int nsamples)
 
 // Callback function to fill a new sound buffer:
 
-static void OPL_Mix_Callback(int chan, void *stream, int len, void *udata)
+static void OPL_Generate(void *stream, int len)
 {
     unsigned int filled, buffer_samples;
     Uint8 *buffer = (Uint8*)stream;
 
-#ifdef __3DS__
-    {
-        // In the log: the audio thread mixes (the first test hung waiting
-        // for it).
-        static int logged = 0;
-
-        if (!logged)
-        {
-            logged = 1;
-            printf("OPL_Mix_Callback: first call, %d bytes\n", len);
-        }
-    }
-#endif
 
     // Repeatedly call the OPL emulator update function until the buffer is
     // full.
     filled = 0;
     buffer_samples = len / 4;
+#ifdef N3DS_TIMING
+    const uint64_t perf_start = svcGetSystemTick();
+#endif
 
     while (filled < buffer_samples)
     {
@@ -241,11 +243,125 @@ static void OPL_Mix_Callback(int chan, void *stream, int len, void *udata)
 
         AdvanceTime(nsamples);
     }
+#ifdef N3DS_TIMING
+    Perf_Audio(svcGetSystemTick() - perf_start, len, mixing_freq);
+#endif
+}
+
+#ifdef __3DS__
+// The music is made ahead of time in a thread of its own, and the mixer only copies it: the mixer
+// holds the lock of all sounds meanwhile, and the game waits for that lock whenever it starts one.
+#define RING_FRAMES 8192    // (a power of two)
+#define RING_STEP 256
+static int16_t ring[RING_FRAMES * 2];
+static volatile uint32_t ring_made, ring_played;
+static uint32_t ring_ahead;
+static Thread ring_thread;
+static unsigned int GetSliceSize(void);
+static volatile boolean ring_quit;
+static LightEvent ring_event;
+
+static void RingThread(void *unused)
+{
+    while (!ring_quit)
+    {
+        if (ring_made - ring_played >= ring_ahead)
+        {
+            LightEvent_Wait(&ring_event);
+            continue;
+        }
+
+        {
+            int16_t *part = ring + (ring_made % RING_FRAMES) * 2;
+
+            memset(part, 0, RING_STEP * 4);
+            OPL_Generate(part, RING_STEP * 4);
+            __dmb();
+            ring_made += RING_STEP;
+        }
+    }
+}
+
+static void StartRing(void)
+{
+    // What the mixer takes at once, and 45 ms more.
+    ring_ahead = GetSliceSize() + mixing_freq * 45 / 1000;
+    ring_ahead = (ring_ahead + RING_STEP - 1) / RING_STEP * RING_STEP;
+
+    if (ring_ahead > RING_FRAMES - RING_STEP)
+    {
+        ring_ahead = RING_FRAMES - RING_STEP;
+    }
+
+    ring_made = ring_played = 0;
+    ring_quit = false;
+    LightEvent_Init(&ring_event, RESET_ONESHOT);
+
+    // On the New 3DS's third core. (An Old one has none: there the mixer makes the music, as before.)
+    if (N3DS_IsNew3DS())
+    {
+        ring_thread = threadCreate(RingThread, NULL, 32 * 1024, 0x2F, 2, false);
+    }
+}
+
+static void StopRing(void)
+{
+    if (ring_thread != NULL)
+    {
+        ring_quit = true;
+        LightEvent_Signal(&ring_event);
+        threadJoin(ring_thread, U64_MAX);
+        threadFree(ring_thread);
+        ring_thread = NULL;
+    }
+}
+#endif
+
+static void OPL_Mix_Callback(int chan, void *stream, int len, void *udata)
+{
+#ifdef __3DS__
+    if (ring_thread != NULL)
+    {
+        uint32_t frames = len / 4, ready = ring_made - ring_played;
+        Uint8 *out = stream;
+
+        __dmb();
+
+        if (ready < frames)
+        {
+#ifdef N3DS_TIMING
+            perf_music_late++;
+#endif
+            frames = ready;
+        }
+
+        while (frames > 0)
+        {
+            const uint32_t at = ring_played % RING_FRAMES;
+            const uint32_t n = frames < RING_FRAMES - at ? frames : RING_FRAMES - at;
+
+            SDL_MixAudioFormat(out, (Uint8 *) (ring + at * 2), AUDIO_S16SYS, n * 4, SDL_MIX_MAXVOLUME);
+            out += n * 4;
+            frames -= n;
+            __dmb();
+            ring_played += n;
+        }
+
+        LightEvent_Signal(&ring_event);
+        return;
+    }
+#endif
+
+    OPL_Generate(stream, len);
 }
 
 static void OPL_SDL_Shutdown(void)
 {
     Mix_HookMusic(NULL, NULL);
+#ifdef __3DS__
+    Mix_UnregisterEffect(MIX_CHANNEL_POST, OPL_Mix_Callback);
+    StopRing();
+#endif
 
     if (sdl_was_initialized)
     {
@@ -372,6 +488,9 @@ static int OPL_SDL_Init(unsigned int port_base)
     // Set postmix that adds the OPL music. This is deliberately done
     // as a postmix and not using Mix_HookMusic() as the latter disables
     // normal SDL_mixer music mixing.
+#ifdef __3DS__
+    StartRing();
+#endif
     Mix_RegisterEffect(MIX_CHANNEL_POST, OPL_Mix_Callback, NULL, NULL);
 
     return 1;

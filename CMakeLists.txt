@@ -108,5 +108,14 @@ configure_file(src/setup/setup-manifest.xml.in src/setup/setup-manifest.xml)
 configure_file(src/strife-res.rc.in src/strife-res.rc)
 
 foreach(SUBDIR textscreen opl pcsound src)
-    add_subdirectory("${SUBDIR}")
+    if(NINTENDO_3DS)
+    # Timings of each part of a picture in /3ds/crispy-doom/perf.txt, and the
+    # comparison of settings (see src/perf.h). Not for normal use.
+    option(N3DS_TIMING "Build the 3DS version with its timing log" OFF)
+    if(N3DS_TIMING)
+        add_compile_definitions(N3DS_TIMING)
+    endif()
+endif()
+
+add_subdirectory("${SUBDIR}")
 endforeach()

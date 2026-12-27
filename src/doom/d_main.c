@@ -26,6 +26,8 @@
 #include <string.h>
 #include <time.h> // [crispy] time_t, time(), struct tm, localtime()
 
+#include "../perf.h"
+#include "r_gpu.h"
 #include "config.h"
 #include "deh_main.h"
 #include "doomdef.h"
@@ -237,7 +239,9 @@ boolean D_Display (void)
 	// [3DS] The bottom screen's status bar also updates the widgets.
 	redrawsbar = true;
 #endif
+	Perf_Begin(P_HUD);
 	ST_Drawer (viewheight == SCREENHEIGHT, redrawsbar );
+	Perf_End();
 	fullscreen = viewheight == SCREENHEIGHT;
 	break;
 
@@ -270,7 +274,7 @@ boolean D_Display (void)
     // [crispy] in automap overlay mode,
     // the HUD is drawn on top of everything else
     if (gamestate == GS_LEVEL && gametic && !(automapactive && crispy->automapoverlay))
-	HU_Drawer ();
+	{ Perf_Begin(P_HUD); HU_Drawer (); Perf_End(); }
     
     // clean up border stuff
     if (gamestate != oldgamestate && gamestate != GS_LEVEL)
@@ -563,11 +567,15 @@ void D_RunFrame()
     // frame syncronous IO operations
     I_StartFrame ();
 
+    Perf_Begin(P_TICWAIT);
     TryRunTics (); // will run at least one tic
+    Perf_End();
 
     if (oldgametic < gametic)
     {
+        Perf_Begin(P_SNDPOS);
         S_UpdateSounds (players[displayplayer].mo);// move positional sounds
+        Perf_End();
         oldgametic = gametic;
     }
 
@@ -635,6 +643,11 @@ void D_DoomLoop (void)
         wipegamestate = gamestate;
     }
 
+    Perf_Phase("first tic, sizes");
+    Perf_ResetSums();
+#ifdef N3DS_TIMING
+    if (perf_bench) Bench_Run();
+#endif
     while (1)
     {
         D_RunFrame();
@@ -1695,11 +1708,22 @@ void D_DoomMain (void)
         n3ds_config_version = 3;
     }
 
+#ifdef N3DS_TIMING
+    if (perf_choice > 0) n3ds_show_fps = !perf_bench;
+    N3DS_GpuShot = GR_Shot;
+    perf_report = GR_Report;
+#endif
+    // The GPU renderer was never tried on an Old 3DS (half the memory).
+    if (!N3DS_IsNew3DS()) n3ds_renderer = 0;
+    N3DS_GpuOn = GR_On;
+    N3DS_GpuPresent = GR_Present;
+    N3DS_GpuShutdown = GR_Shutdown;
     N3DS_InitControls();
     N3DS_InGame = N3DS_DoomInGame;
 
     // The Old 3DS draws at a third of the speed: never in high resolution.
-    if (!N3DS_IsNew3DS())
+    // The GPU draws at the screen's own resolution.
+    if (!N3DS_IsNew3DS() || n3ds_renderer)
     {
         crispy->hires = 0;
     }
@@ -1725,6 +1749,7 @@ void D_DoomMain (void)
     D_AddFile(iwadfile);
 
     W_CheckCorrectIWAD(doom);
+    Perf_Phase("IWAD opened");
 
     // Now that we've loaded the IWAD, we can figure out what gamemission
     // we're playing and which version of Vanilla Doom we need to emulate.
@@ -1857,6 +1882,7 @@ void D_DoomMain (void)
         }
     }
 
+    Perf_Phase("autoload folders");
     // Load Dehacked patches specified on the command line with -deh.
     // Note that there's a very careful and deliberate ordering to how
     // Dehacked patches are loaded. The order we use is:
@@ -2041,6 +2067,7 @@ void D_DoomMain (void)
 
     // Generate the WAD hash table.  Speed things up a bit.
     W_GenerateHashTable();
+    Perf_Phase("command line WADs, hash");
 
     // [crispy] allow overriding of special-casing
 
@@ -2050,7 +2077,7 @@ void D_DoomMain (void)
     // Disable automatic loading of Master Levels, No Rest for the Living and
     // Sigil.
     //
-    if (!M_ParmExists("-nosideload") && gamemode != shareware &&
+    if (!M_ParmExists("-nosideload") && (perf_choice <= 0 || perf_choice == 2 || perf_choice == 6) && gamemode != shareware &&
         !demolumpname[0] && !M_CheckParmWithArgs("-record", 1))
     {
 	if (gamemode == retail &&
@@ -2068,6 +2095,7 @@ void D_DoomMain (void)
 	}
     }
 
+    Perf_Phase("search for SIGIL/NERVE WADs");
     // Load DEHACKED lumps from WAD files - but only if we give the right
     // command line parameter.
 
@@ -2176,7 +2204,9 @@ void D_DoomMain (void)
     I_InitTimer();
     I_InitJoystick();
     I_InitSound(doom);
+    Perf_Phase("sound start");
     I_InitMusic();
+    Perf_Phase("music start");
 
     // [crispy] check for SSG resources
     crispy->havessg =
@@ -2401,15 +2431,19 @@ void D_DoomMain (void)
 
     DEH_printf("M_Init: Init miscellaneous info.\n");
     M_Init ();
+    Perf_Phase("menus");
 
     DEH_printf("R_Init: Init DOOM refresh daemon - ");
     R_Init ();
+    Perf_Phase("renderer tables, textures");
 
     DEH_printf("\nP_Init: Init Playloop state.\n");
     P_Init ();
+    Perf_Phase("sprites, switches");
 
     DEH_printf("S_Init: Setting up sound.\n");
     S_Init (sfxVolume * 8, musicVolume * 8);
+    Perf_Phase("sound effects converted");
 
     DEH_printf("D_CheckNetGame: Checking network game status.\n");
     D_CheckNetGame ();
@@ -2418,9 +2452,11 @@ void D_DoomMain (void)
 
     DEH_printf("HU_Init: Setting up heads up display.\n");
     HU_Init ();
+    Perf_Phase("heads-up");
 
     DEH_printf("ST_Init: Init status bar.\n");
     ST_Init ();
+    Perf_Phase("status bar");
 
     // If Doom II without a MAP01 lump, this is a store demo.
     // Moved this here so that MAP01 isn't constantly looked up

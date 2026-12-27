@@ -58,6 +58,7 @@
 
 byte *tinttable = NULL;
 byte *tranmap = NULL;
+int v_view_key = -1; // [3DS] the color where the GPU's 3D view shows: nothing blends with it
 byte *dp_translation = NULL;
 boolean dp_translucent = false;
 #ifdef CRISPY_TRUECOLOR
@@ -182,14 +183,14 @@ static const inline pixel_t drawpatchpx01 (const pixel_t dest, const pixel_t sou
 // (3) normal, translucent patch
 static const inline pixel_t drawpatchpx10 (const pixel_t dest, const pixel_t source)
 #ifndef CRISPY_TRUECOLOR
-{return tranmap[(dest<<8)+source];}
+{return dest == v_view_key ? source : tranmap[(dest<<8)+source];}
 #else
 {return I_BlendOverTranmap(dest, pal_color[source]);}
 #endif
 // (4) color-translated, translucent patch
 static const inline pixel_t drawpatchpx11 (const pixel_t dest, const pixel_t source)
 #ifndef CRISPY_TRUECOLOR
-{return tranmap[(dest<<8)+dp_translation[source]];}
+{return dest == v_view_key ? dp_translation[source] : tranmap[(dest<<8)+dp_translation[source]];}
 #else
 {return I_BlendOverTranmap(dest, pal_color[dp_translation[source]]);}
 #endif

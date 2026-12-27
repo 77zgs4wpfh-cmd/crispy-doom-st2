@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "m_misc.h"
+#include "perf.h"
 #include "w_file.h"
 #include "z_zone.h"
 
@@ -64,7 +65,8 @@ static wad_file_t *W_StdC_OpenFile(const char *path)
     // Strife unable to create its renderer); otherwise they are read from
     // the file. Not Strife's voices (26 MB, read only when someone talks).
     {
-        const boolean wanted = strcasecmp(M_BaseName(path), "voices.wad") != 0;
+        const boolean wanted = strcasecmp(M_BaseName(path), "voices.wad") != 0
+                          && !perf_wad_on_card;
         byte *data = wanted ? malloc(result->wad.length) : NULL;
         void *headroom = wanted ? malloc(24 * 1024 * 1024) : NULL;
 

@@ -2,9 +2,11 @@ name: n3ds
 
 on:
   push:
-    branches: [n3ds]
+    branches: [n3ds, gpu-renderer]
+    tags: ["gpu-v*"]
   pull_request:
     branches: [n3ds]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -72,8 +74,9 @@ jobs:
 
   release:
     # A commit on n3ds whose message contains [release] publishes a GitHub
-    # release tagged n3ds-v<n3ds/VERSION> (GitHub creates the tag).
-    if: github.ref == 'refs/heads/n3ds' && contains(github.event.head_commit.message, '[release]')
+    # release tagged n3ds-v<n3ds/VERSION> (GitHub creates the tag). A tag
+    # gpu-v* publishes one of the GPU renderer's branch.
+    if: startsWith(github.ref, 'refs/tags/gpu-v') || (github.ref == 'refs/heads/n3ds' && contains(github.event.head_commit.message, '[release]'))
     needs: [build, cia]
     runs-on: ubuntu-latest
     permissions:
@@ -90,14 +93,20 @@ jobs:
       - run: ls -la dist
 
       - id: version
-        run: echo "tag=n3ds-v$(cat n3ds/VERSION)" >> "$GITHUB_OUTPUT"
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/gpu-v*) tag=$GITHUB_REF_NAME notes=n3ds/GPU-RENDERER.md ;;
+            *) tag=n3ds-v$(cat n3ds/VERSION) notes=n3ds/RELEASE_NOTES.md ;;
+          esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "notes=$notes" >> "$GITHUB_OUTPUT"
 
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: Crispy Doom and Strife 3DS ${{ steps.version.outputs.tag }}
-          body_path: n3ds/RELEASE_NOTES.md
+          body_path: ${{ steps.version.outputs.notes }}
           files: |
             dist/crispy-doom.cia
             dist/crispy-doom.3dsx

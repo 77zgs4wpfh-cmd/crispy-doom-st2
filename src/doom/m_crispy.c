@@ -446,7 +446,8 @@ void M_CrispyToggleHires(int choice)
 
 #ifdef __3DS__
     // [3DS] Too slow on the Old 3DS (30 FPS on the New 3DS).
-    if (!N3DS_IsNew3DS())
+    // The GPU draws at the screen's own resolution.
+    if (!N3DS_IsNew3DS() || n3ds_renderer)
     {
         return;
     }

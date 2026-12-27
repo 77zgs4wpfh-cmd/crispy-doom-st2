@@ -1,0 +1,31 @@
+; Doom's vertices: a place (seen from the camera), a texture place and a light column.
+.fvec mtx[4]
+.fvec depthlight   ; x, y: light row = w * x + y
+.constf k(0.0, 1.0, 0.0, 0.0)
+.out outpos position
+.out outtc0 texcoord0
+.out outtc1 texcoord1
+.out outclr color
+.alias inpos v0
+.alias intc v1
+.alias inlight v2
+.proc main
+	mov r0.xyz, inpos
+	mov r0.w, k.yyyy
+	dp4 r1.x, mtx[0], r0
+	dp4 r1.y, mtx[1], r0
+	dp4 r1.z, mtx[2], r0
+	dp4 r1.w, mtx[3], r0
+	mov outpos, r1
+	; every component is written: the GPU hangs on what is left in them otherwise
+	mov r2.xy, intc.xyyy
+	mov r2.zw, k.xxxx
+	mov outtc0, r2
+	mul r3.x, depthlight.xxxx, r1.wwww
+	add r3.y, depthlight.yyyy, r3.xxxx
+	mov r3.x, inlight.xxxx
+	mov r3.zw, k.xxxx
+	mov outtc1, r3
+	mov outclr, k.yyyy
+	end
+.end

@@ -20,6 +20,10 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <string.h>
+#ifdef __3DS__
+#include <dirent.h>
+#include <strings.h>
+#endif
 
 #include "deh_str.h"
 #include "doomkeys.h"
@@ -843,6 +847,66 @@ static void BuildIWADDirList(void)
 // Searches WAD search paths for an WAD with a specific filename.
 // 
 
+#ifdef __3DS__
+// Asking the SD card for a file that is not there is slow, and dozens of optional files are asked for,
+// each spelled in several ways and in each folder. So the folders' lists are read once.
+boolean D_InFolder(const char *folder, const char *name)
+{
+    static struct { char *folder; char **names; int count; } lists[MAX_IWAD_DIRS + 8];
+    static int num_lists;
+    int i, j;
+
+    if (strchr(name, DIR_SEPARATOR) != NULL)
+    {
+        return true; // (not known: ask)
+    }
+
+    for (i = 0; i < num_lists && strcmp(lists[i].folder, folder); ++i);
+
+    if (i == num_lists)
+    {
+        DIR *dir;
+        struct dirent *entry;
+        int room = 0;
+
+        if (num_lists == arrlen(lists))
+        {
+            return true;
+        }
+
+        num_lists++;
+        lists[i].folder = M_StringDuplicate(folder);
+        dir = opendir(folder);
+
+        while (dir != NULL && (entry = readdir(dir)) != NULL)
+        {
+            if (lists[i].count == room)
+            {
+                room = room * 2 + 32;
+                lists[i].names = I_Realloc(lists[i].names, room * sizeof(char *));
+            }
+
+            lists[i].names[lists[i].count++] = M_StringDuplicate(entry->d_name);
+        }
+
+        if (dir != NULL)
+        {
+            closedir(dir);
+        }
+    }
+
+    for (j = 0; j < lists[i].count; ++j)
+    {
+        if (!strcasecmp(lists[i].names[j], name))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+#endif
+
 char *D_FindWADByName(const char *name)
 {
     char *path;
@@ -851,7 +915,11 @@ char *D_FindWADByName(const char *name)
     
     // Absolute path?
 
+#ifdef __3DS__
+    probe = D_InFolder(".", name) ? M_FileCaseExists(name) : NULL;
+#else
     probe = M_FileCaseExists(name);
+#endif
     if (probe != NULL)
     {
         return probe;
@@ -866,6 +934,13 @@ char *D_FindWADByName(const char *name)
         // As a special case, if this is in DOOMWADDIR or DOOMWADPATH,
         // the "directory" may actually refer directly to an IWAD
         // file.
+
+#ifdef __3DS__
+        if (!DirIsFile(iwad_dirs[i], name) && !D_InFolder(iwad_dirs[i], name))
+        {
+            continue;
+        }
+#endif
 
         probe = M_FileCaseExists(iwad_dirs[i]);
         if (DirIsFile(iwad_dirs[i], name) && probe != NULL)

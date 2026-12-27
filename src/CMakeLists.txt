@@ -10,7 +10,8 @@ set(COMMON_SOURCE_FILES
     i_system.c           i_system.h
     m_argv.c             m_argv.h
     m_misc.c             m_misc.h
-    n3ds.c               n3ds.h)
+    n3ds.c               n3ds.h
+    perf.c               perf.h)
 
 # Dedicated server (chocolate-server):
 

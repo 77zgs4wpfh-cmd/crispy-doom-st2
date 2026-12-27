@@ -20,6 +20,7 @@
 #include <ctype.h>
 #include <limits.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <dirent.h>
@@ -34,6 +35,7 @@
 #include "m_config.h"
 #include "m_misc.h"
 #include "n3ds.h"
+#include "perf.h"
 
 // libctru's main thread stack is 32 KiB by default: too small for Doom.
 u32 __stacksize__ = 1024 * 1024;
@@ -93,6 +95,7 @@ void N3DS_Init(void)
     console = stdout;
 
     osSetSpeedupEnable(true);
+    Perf_Init();
 
     mkdir("sdmc:/3ds", 0777);
     mkdir(N3DS_DATA_DIR, 0777);
@@ -181,6 +184,17 @@ boolean N3DS_IsClosing(void)
 int n3ds_bottom_map = 1;
 int n3ds_hud_position = 0;
 int n3ds_smooth_scaling = 0; // faster, and sharp
+int n3ds_renderer = 1;
+int n3ds_filter = 1;
+int n3ds_antialias = 1;
+int n3ds_sharper = 1;
+boolean (*N3DS_GpuOn)(void);
+void (*N3DS_GpuPresent)(const pixel_t *buffer, int width, int height,
+                        const SDL_Color *palette, boolean changed);
+void (*N3DS_GpuShutdown)(void);
+#ifdef N3DS_TIMING
+void (*N3DS_GpuShot)(const char *name);
+#endif
 int n3ds_show_fps = 0;
 int n3ds_map_zoom = 150;
 int n3ds_weapon_bar = 0;
@@ -193,6 +207,10 @@ void N3DS_BindVariables(void)
     M_BindIntVariable("n3ds_bottom_map",     &n3ds_bottom_map);
     M_BindIntVariable("n3ds_hud_position",   &n3ds_hud_position);
     M_BindIntVariable("n3ds_smooth_scaling", &n3ds_smooth_scaling);
+    M_BindIntVariable("n3ds_renderer",       &n3ds_renderer);
+    M_BindIntVariable("n3ds_filter",         &n3ds_filter);
+    M_BindIntVariable("n3ds_antialias",      &n3ds_antialias);
+    M_BindIntVariable("n3ds_sharper",        &n3ds_sharper);
     M_BindIntVariable("n3ds_show_fps",       &n3ds_show_fps);
     M_BindIntVariable("n3ds_map_zoom",       &n3ds_map_zoom);
     M_BindIntVariable("n3ds_weapon_bar",     &n3ds_weapon_bar);
@@ -620,6 +638,7 @@ typedef struct
     boolean stereo;         // top_right is there
     int width, height;
     u32 colors[256];        // palette in the framebuffer format (RGBA8)
+    boolean gpu;            // the top screen is the GPU's: only the bottom one
     boolean bottom;         // the bottom screen is updated (every other frame)
     boolean bottom_showing; // and bottom_screen has something
     pixel_t bottom_screen[N3DS_BOTTOM_WIDTH * N3DS_BOTTOM_HEIGHT];
@@ -629,6 +648,7 @@ static frame_t frame;
 static LightEvent frame_ready, frame_done;
 static Thread present_thread = NULL;
 static volatile boolean present_quit = false;
+static boolean perf_picture_stereo;
 static u64 compose_ticks; // composing the last frame
 
 // ==========================================================================
@@ -644,6 +664,13 @@ static boolean eyes_saved = false; // both eyes, for the frame being drawn
 float N3DS_StereoStrength(void)
 {
     float slider;
+
+#ifdef N3DS_TIMING
+    if (perf_stereo >= 0.0f)
+    {
+        return perf_stereo;
+    }
+#endif
 
     if (n3ds_stereo_depth <= 0)
     {
@@ -776,6 +803,18 @@ static void SaveShot(const char *path, gfx3dSide_t side)
     fclose(file);
 }
 
+#ifdef N3DS_TIMING
+static void SavePerfShot(boolean stereo)
+{
+    char path[128];
+    if (!perf_shot[0]) return;
+    M_snprintf(path, sizeof(path), "%sperf-shots/%s.bmp", N3DS_DATA_DIR, perf_shot);
+    SaveShot(path, GFX_LEFT);
+    M_snprintf(path, sizeof(path), "%sperf-shots/%sr.bmp", N3DS_DATA_DIR, perf_shot);
+    if (stereo) SaveShot(path, GFX_RIGHT);
+}
+#endif
+
 static void SaveTestShots(boolean stereo)
 {
     static int shot = 0, enabled = -1, burst = 0, in_burst = 0;
@@ -825,6 +864,9 @@ static void SaveTestShots(boolean stereo)
 }
 #else
 #define SaveTestShots(stereo) ((void) 0)
+#endif
+#if !defined(N3DS_TIMING) || !defined(N3DS_TEST_TOOLS)
+#define SavePerfShot(stereo) ((void) 0)
 #endif
 
 // The top screen (400x240): the frame stretched from its height to 240
@@ -997,35 +1039,84 @@ static void ComposeBottom(const frame_t *f)
 
 static void ShowFrame(void)
 {
-    static boolean stereo_on = false;
+    static boolean stereo_on = false, was_gpu = false;
     const u64 start = svcGetSystemTick();
+
+    if (frame.gpu)
+    {
+        if (frame.bottom)
+        {
+            ComposeBottom(&frame);
+        }
+
+        was_gpu = true; // (this thread sets the mode again when it is back)
+        compose_ticks = svcGetSystemTick() - start;
+        return;
+    }
 
     // The top screen's 3D mode follows the frames: two framebuffers (the
     // right one) only while there are two eyes.
-    if (frame.stereo != stereo_on)
+    if (frame.stereo != stereo_on || was_gpu)
     {
         stereo_on = frame.stereo;
         gfxSet3D(stereo_on);
+        was_gpu = false;
     }
 
+    Perf_Begin(P_PALETTE);
     ComposeTop(&frame, frame.top, GFX_LEFT);
+    Perf_End();
 
     if (stereo_on)
     {
+        Perf_Begin(P_PALETTE2);
         ComposeTop(&frame, frame.top_right, GFX_RIGHT);
+        Perf_End();
     }
 
+    SavePerfShot(stereo_on);
     gfxScreenSwapBuffers(GFX_TOP, stereo_on);
     SaveTestShots(stereo_on);
 
     if (frame.bottom)
     {
+        Perf_Begin(P_BOTTOMPUT);
         ComposeBottom(&frame);
+        Perf_End();
     }
 
     compose_ticks = svcGetSystemTick() - start;
+    Perf_Begin(P_VBLANK);
     gspWaitForVBlank();
+    Perf_End();
 }
+
+#ifdef N3DS_TIMING
+static void StartPresenting(void);
+static boolean presenting;  // the thread was started (at the first picture)
+void N3DS_SetComposeCore(int on)
+{
+    if (!presenting)
+    {
+        perf_compose_core = on;
+    }
+    else if (on != perf_compose_core)
+    {
+        N3DS_StopPresenting();
+        present_quit = false;
+        perf_compose_core = on;
+        StartPresenting();
+    }
+}
+void N3DS_ConsolePrintf(const char *f, ...)
+{
+    va_list a;
+    va_start(a, f);
+    vfprintf(console, f, a);
+    va_end(a);
+    fflush(console);
+}
+#endif
 
 static void PresentThread(void *arg)
 {
@@ -1061,7 +1152,7 @@ static void StartPresenting(void)
     LightEvent_Init(&frame_done, RESET_STICKY);
     LightEvent_Signal(&frame_done);
 
-    if (!N3DS_IsNew3DS())
+    if (!perf_compose_core && !N3DS_IsNew3DS())
     {
         printf("N3DS_Present: composing the screens on the game's core\n");
         return;
@@ -1415,6 +1506,9 @@ void N3DS_Present(const pixel_t *buffer, int width, int height,
 
     if (!started)
     {
+#ifdef N3DS_TIMING
+        presenting = true;
+#endif
         StartPresenting();
         started = true;
     }
@@ -1424,7 +1518,9 @@ void N3DS_Present(const pixel_t *buffer, int width, int height,
 
     if (present_thread != NULL)
     {
+        Perf_Begin(P_WAITPRESENT);
         LightEvent_Wait(&frame_done);
+        Perf_End();
         LightEvent_Clear(&frame_done);
         CountFrame((int) ((work_end - work_start) / CPU_TICKS_PER_USEC),
                    (int) (compose_ticks / CPU_TICKS_PER_USEC));
@@ -1432,7 +1528,21 @@ void N3DS_Present(const pixel_t *buffer, int width, int height,
     }
 
     // The other thread is idle: the frame is free to fill.
-    if (frame.top_size < width * height)
+    frame.gpu = N3DS_GpuOn != NULL && N3DS_GpuOn();
+
+    if (frame.gpu)
+    {
+        eyes_saved = false;
+        N3DS_GpuPresent(buffer, width, height, palette, palette_changed);
+
+#ifdef N3DS_TIMING
+        if (perf_shot[0])
+        {
+            N3DS_GpuShot(perf_shot);
+        }
+#endif
+    }
+    else if (frame.top_size < width * height)
     {
         free(frame.top);
         free(frame.top_right);
@@ -1441,8 +1551,16 @@ void N3DS_Present(const pixel_t *buffer, int width, int height,
         frame.top = malloc(frame.top_size * sizeof(*frame.top));
     }
 
-    memcpy(frame.top, buffer, width * height * sizeof(*frame.top));
-    ComposeRightEye(buffer, width * height);
+    if (!frame.gpu)
+    {
+        Perf_Begin(P_COPY);
+        memcpy(frame.top, buffer, width * height * sizeof(*frame.top));
+        Perf_End();
+        Perf_Begin(P_MERGE);
+        ComposeRightEye(buffer, width * height);
+        Perf_End();
+    }
+    perf_picture_stereo = frame.gpu ? N3DS_StereoStrength() > 0 : frame.stereo;
     frame.width = width;
     frame.height = height;
 
@@ -1483,7 +1601,9 @@ void N3DS_Present(const pixel_t *buffer, int width, int height,
 
     if (frame.bottom && !keyboard_open)
     {
+        Perf_Begin(P_BOTTOMDRAW);
         showing = N3DS_DrawBottom != NULL && N3DS_DrawBottom(frame.bottom_screen);
+        Perf_End();
         frame.bottom_showing = showing;
     }
 
@@ -1508,9 +1628,12 @@ void N3DS_Present(const pixel_t *buffer, int width, int height,
         if (first)
         {
             printf("N3DS_Present: first frame (%dx%d)\n", width, height);
+            Perf_Phase("first picture");
             first = false;
         }
     }
+
+    Perf_Picture(perf_picture_stereo);
 }
 
 // ==========================================================================
@@ -1716,6 +1839,13 @@ boolean N3DS_PickGame(int *argc, char ***argv)
     int num_games = 0, num_mods, game = 0, mod = 0, i;
     boolean shown = false;
     FILE *file;
+
+#ifdef N3DS_TIMING
+    if (Perf_Menu() == 0)
+    {
+        return false;
+    }
+#endif
 
     for (i = 0; i < arrlen(iwad_names); ++i)
     {

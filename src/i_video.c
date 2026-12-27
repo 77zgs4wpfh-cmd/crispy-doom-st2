@@ -33,6 +33,7 @@
 #include "crispy.h"
 
 #include "config.h"
+#include "perf.h"
 #include "d_loop.h"
 #include "deh_str.h"
 #include "doomtype.h"
@@ -299,6 +300,15 @@ void I_ShutdownGraphics(void)
 {
 #ifdef __3DS__
     N3DS_StopPresenting();
+
+    if (N3DS_GpuShutdown != NULL)
+    {
+        Perf_Log("closing: screens stopped\n");
+        Perf_Flush();
+        N3DS_GpuShutdown();
+        Perf_Log("closing: GPU stopped\n");
+        Perf_Flush();
+    }
 #endif
 
     if (initialized)
@@ -561,6 +571,9 @@ void I_UpdateFracTic(void) // [crispy]
 {
     // [AM] Figure out how far into the current tic we're in as a fixed_t.
     fractionaltic = I_GetFracRealTime();
+#ifdef N3DS_TIMING
+    if (perf_shot[0]) fractionaltic = FRACUNIT / 2; // (timing runs) pictures to compare: the same moment
+#endif
 }
 
 void I_StartDisplay(void) // [crispy]

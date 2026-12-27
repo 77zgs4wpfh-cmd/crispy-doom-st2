@@ -35,6 +35,7 @@
 #include "i_system.h"
 #include "m_argv.h"
 #include "m_config.h"
+#include "perf.h"
 #include "m_misc.h"
 
 #include "z_zone.h"
@@ -791,6 +792,31 @@ static default_t extra_defaults_list[] =
     //
 
     CONFIG_VARIABLE_INT(n3ds_smooth_scaling),
+
+    //!
+    // Nintendo 3DS: the 3D view is drawn by the GPU (1) or the game (0).
+    //
+
+    CONFIG_VARIABLE_INT(n3ds_renderer),
+
+    //!
+    // Nintendo 3DS: the GPU's textures are smooth (1) or sharp (0).
+    //
+
+    CONFIG_VARIABLE_INT(n3ds_filter),
+
+    //!
+    // Nintendo 3DS: the GPU's anti-aliasing: 0 off, 1 twice the rows, 2 also
+    // twice the columns in 2D.
+    //
+
+    CONFIG_VARIABLE_INT(n3ds_antialias),
+
+    //!
+    // Nintendo 3DS: the GPU's smooth textures are enlarged first (1).
+    //
+
+    CONFIG_VARIABLE_INT(n3ds_sharper),
 
     //!
     // Nintendo 3DS: frame counter on the bottom screen.
@@ -3141,6 +3167,12 @@ static unsigned int ConfigHash(void)
 
 void M_SaveDefaults (void)
 {
+    // Timing runs: the player's own settings file is never written.
+    if (perf_choice > 0)
+    {
+        return;
+    }
+
 #ifdef __3DS__
     // [3DS] Saved when the HOME Menu opened; closing from there.
     if (N3DS_ConfigAlreadySaved())

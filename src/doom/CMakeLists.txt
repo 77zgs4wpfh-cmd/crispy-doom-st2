@@ -1,6 +1,8 @@
 add_library(doom STATIC
             am_map.c        am_map.h
             n3ds_doom.c     n3ds_doom.h
+            perf_bench.c
+            r_gpu.c         r_gpu.h
             deh_ammo.c
             deh_bexincl.c
             deh_bexpars.c   deh_bexpars.h
@@ -94,6 +96,11 @@ if (DEFINED EMSCRIPTEN)
     endif()
 else()
     set(SDL_LINK_LIBS SDL2::SDL2)
+    if(NINTENDO_3DS)
+        list(APPEND SDL_LINK_LIBS citro3d)
+        # The GPU's textures need more of the linear memory (r_gpu.c).
+        target_link_options(doom INTERFACE "-Wl,--wrap=__system_allocateHeaps")
+    endif()
     if(ENABLE_SDL2_MIXER)
         list(APPEND SDL_LINK_LIBS SDL2_mixer::SDL2_mixer)
     endif()

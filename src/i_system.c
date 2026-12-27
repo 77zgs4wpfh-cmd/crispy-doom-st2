@@ -45,6 +45,7 @@
 #include "i_video.h"
 
 #include "i_system.h"
+#include "perf.h"
 
 #include "w_wad.h"
 #include "z_zone.h"
@@ -292,13 +293,29 @@ void I_Quit (void)
  
     entry = exit_funcs; 
 
+#ifdef __3DS__
+    int step = 0;
+#endif
+
     while (entry != NULL)
     {
+#ifdef __3DS__
+        Perf_Log("closing: step %d (%p)\n", ++step, (void *) entry->func);
+        Perf_Flush();
+#endif
         entry->func();
         entry = entry->next;
     }
 
+#ifdef __3DS__
+    Perf_Log("closing: SDL\n");
+    Perf_Flush();
+#endif
     SDL_Quit();
+#ifdef __3DS__
+    Perf_Log("closed\n");
+    Perf_Flush();
+#endif
 
     exit(0);
 }

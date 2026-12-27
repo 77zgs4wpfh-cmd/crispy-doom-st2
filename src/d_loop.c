@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "perf.h"
 #include "d_event.h"
 #include "d_loop.h"
 #include "d_ticcmd.h"
@@ -813,7 +814,16 @@ void TryRunTics (void)
 
             memcpy(local_playeringame, set->ingame, sizeof(local_playeringame));
 
+#ifdef __3DS__
+            Perf_Begin(P_LOGIC);
+#endif
             loop_interface->RunTic(set->cmds, set->ingame);
+#ifdef __3DS__
+            Perf_End();
+#endif
+#ifdef __3DS__
+            Perf_Tic();
+#endif
 	    gametic++;
 
 	    // modify command for duplicated tics

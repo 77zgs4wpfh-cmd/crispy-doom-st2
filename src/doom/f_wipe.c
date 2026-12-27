@@ -26,6 +26,7 @@
 #include "doomtype.h"
 
 #include "f_wipe.h"
+#include "r_gpu.h"
 
 //
 //                       SCREEN WIPE PACKAGE
@@ -128,6 +129,9 @@ wipe_exitColorXForm
 
 
 static int*	y;
+#ifdef __3DS__
+static boolean gpu_wipe;
+#endif
 
 int
 wipe_initMelt
@@ -137,6 +141,13 @@ wipe_initMelt
 {
     int i, r;
     
+#ifdef __3DS__
+    // [3DS] The GPU moves the old picture's columns.
+    gpu_wipe = GR_On();
+
+    if (!gpu_wipe)
+    {
+#endif
     // copy start screen to main screen
     memcpy(wipe_scr, wipe_scr_start, width*height*sizeof(*wipe_scr));
     
@@ -144,6 +155,9 @@ wipe_initMelt
     // to have stuff in column-major format
     wipe_shittyColMajorXform((dpixel_t*)wipe_scr_start, width/2, height);
     wipe_shittyColMajorXform((dpixel_t*)wipe_scr_end, width/2, height);
+#ifdef __3DS__
+    }
+#endif
     
     // setup initial column positions
     // (y<0 => not ready to scroll yet)
@@ -176,6 +190,32 @@ wipe_doMelt
     boolean	done = true;
 
     width/=2;
+
+#ifdef __3DS__
+    if (gpu_wipe)
+    {
+	while (ticks--)
+	{
+	    for (i=0;i<width;i++)
+	    {
+		if (y[i]<0)
+		{
+		    y[i]++; done = false;
+		}
+		else if (y[i] < height)
+		{
+		    dy = (y[i] < 16) ? y[i]+1 : 8;
+		    y[i] = y[i]+dy >= height ? height : y[i]+dy;
+		    done = false;
+		}
+	    }
+	}
+
+	memcpy(wipe_scr, wipe_scr_end, width*2*height*sizeof(*wipe_scr));
+	GR_WipeColumns(done ? NULL : y, width);
+	return done;
+    }
+#endif
 
     while (ticks--)
     {
@@ -236,6 +276,9 @@ wipe_StartScreen
 {
     wipe_scr_start = Z_Malloc(SCREENWIDTH * SCREENHEIGHT * sizeof(*wipe_scr_start), PU_STATIC, NULL);
     I_ReadScreen(wipe_scr_start);
+#ifdef __3DS__
+    if (GR_On()) GR_WipeStart();
+#endif
     return 0;
 }
 

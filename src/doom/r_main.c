@@ -26,6 +26,7 @@
 #include <math.h>
 
 
+#include "../perf.h"
 #include "doomdef.h"
 #include "doomstat.h" // [AM] leveltime, paused, menuactive
 #include "d_loop.h"
@@ -36,6 +37,7 @@
 #include "i_system.h" // [crispy] I_Realloc()
 #include "p_local.h" // [crispy] MLOOKUNIT
 #include "r_local.h"
+#include "r_gpu.h"
 #include "r_sky.h"
 #include "st_stuff.h" // [crispy] ST_refreshBackground()
 #include "a11y.h" // [crispy] A11Y
@@ -822,6 +824,8 @@ R_SetViewSize
 //
 // R_ExecuteSetViewSize
 //
+static void R_DrawNothing (void) {}
+
 void R_ExecuteSetViewSize (void)
 {
     fixed_t	cosadj;
@@ -893,6 +897,11 @@ void R_ExecuteSetViewSize (void)
 	transcolfunc = R_DrawTranslatedColumnLow;
 	tlcolfunc = R_DrawTLColumnLow;
 	spanfunc = goobers_mode ? R_DrawSpanSolidLow : R_DrawSpanLow;
+    }
+
+    if (perf_nodraw) // timing: everything but writing the pixels of columns and spans
+    {
+	colfunc = basecolfunc = fuzzcolfunc = transcolfunc = tlcolfunc = spanfunc = R_DrawNothing;
     }
 
     R_InitBuffer (scaledviewwidth, viewheight);
@@ -1170,6 +1179,7 @@ void R_SetupFrame (player_t* player)
 //
 // R_RenderView
 //
+static int perf_second; // the second eye is timed apart
 static void R_RenderEyeView (player_t* player)
 {	
     extern void V_DrawFilledBox (int x, int y, int w, int h, int c);
@@ -1205,19 +1215,25 @@ static void R_RenderEyeView (player_t* player)
     // [crispy] smooth texture scrolling
     R_InterpolateTextureOffsets();
     // The head node is the last node output.
+    Perf_Begin(perf_second ? P_WALLS2 : P_WALLS);
     R_RenderBSPNode (numnodes-1);
+    Perf_End();
     
     // Check for new console commands.
     NetUpdate ();
     
+    Perf_Begin(perf_second ? P_FLATS2 : P_FLATS);
     R_DrawPlanes ();
+    Perf_End();
     
     // Check for new console commands.
     NetUpdate ();
     
     // [crispy] draw fuzz effect independent of rendering frame rate
     R_SetFuzzPosDraw();
+    Perf_Begin(perf_second ? P_SPRITES2 : P_SPRITES);
     R_DrawMasked ();
+    Perf_End();
 
     // Check for new console commands.
     NetUpdate ();				
@@ -1226,6 +1242,19 @@ static void R_RenderEyeView (player_t* player)
 void R_RenderPlayerView (player_t* player)
 {
 #ifdef __3DS__
+    if (GR_On())
+    {
+        v_view_key = GR_KEY;
+        GR_RenderPlayerView(player);
+
+        if (GR_On()) // (it could not start: from now on the game draws)
+        {
+            return;
+        }
+    }
+
+    v_view_key = -1;
+
     // [3DS] Stereoscopic 3D: the right eye, then the left one (the frame
     // goes on drawn over it). Not with the full automap, which only marks
     // what is seen.
@@ -1249,12 +1278,18 @@ void R_RenderPlayerView (player_t* player)
         stereo_eye = 1;
         r_stereo_psprite_shift = stereo_weapon_shift;
         R_RenderEyeView(player);
+        Perf_Begin(P_MERGE);
         N3DS_StereoSaveEye(1, I_VideoBuffer, SCREENWIDTH, SCREENHEIGHT);
+        Perf_End();
+        perf_second = 1;
 
         stereo_eye = -1;
         r_stereo_psprite_shift = -stereo_weapon_shift;
         R_RenderEyeView(player);
+        perf_second = 0;
+        Perf_Begin(P_MERGE);
         N3DS_StereoSaveEye(-1, I_VideoBuffer, SCREENWIDTH, SCREENHEIGHT);
+        Perf_End();
 
         // The view as the rest of the game sees it (the automap overlay)
         // is again in between both eyes.

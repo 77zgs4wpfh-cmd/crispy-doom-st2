@@ -56,6 +56,7 @@ boolean N3DS_IsNew3DS(void);
 
 // Stops the thread that composes the screens (before SDL closes them).
 void N3DS_StopPresenting(void);
+void N3DS_ConsolePrintf(const char *f, ...);
 
 // Chooses the game (IWAD) and the mod in the data folder, with a menu if
 // there is anything to choose, and sets the arguments to play them.
@@ -81,6 +82,10 @@ extern void (*N3DS_SaveOnSuspend)(void);
 extern int n3ds_bottom_map;     // the automap on the bottom screen
 extern int n3ds_hud_position;   // status bar: 0 top, 1 middle, 2 bottom
 extern int n3ds_smooth_scaling; // blend rows when stretching to 240 rows
+extern int n3ds_renderer;       // 1: the GPU draws the 3D view, 0: the game's own renderer
+extern int n3ds_filter;         // the GPU's textures: 1 smooth, 0 sharp
+extern int n3ds_antialias;      // the GPU draws 1: twice the rows, 2: also twice the columns in 2D, 0: neither
+extern int n3ds_sharper;        // smooth textures: enlarged, with rounded edges, first
 extern int n3ds_show_fps;       // frame counter on the bottom screen
 extern int n3ds_map_zoom;       // bottom screen map: % of each level's zoom
 extern int n3ds_weapon_bar;     // weapon buttons at the bottom
@@ -103,6 +108,15 @@ float N3DS_StereoStrength(void);
 
 // eye 1: right, -1: left. The whole frame, as it is after that eye's view.
 void N3DS_StereoSaveEye(int eye, const pixel_t *buffer, int width, int height);
+
+// Set by a game with a GPU renderer: whether it draws, the whole top screen, and the end.
+extern boolean (*N3DS_GpuOn)(void);
+extern void (*N3DS_GpuPresent)(const pixel_t *buffer, int width, int height,
+                               const SDL_Color *palette, boolean changed);
+extern void (*N3DS_GpuShutdown)(void);
+#ifdef N3DS_TIMING
+extern void (*N3DS_GpuShot)(const char *name);
+#endif
 
 void N3DS_BindVariables(void);
 

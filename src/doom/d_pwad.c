@@ -34,6 +34,20 @@
 
 extern char *iwadfile;
 
+#ifdef __3DS__
+// [3DS] First a look at the folder's list (see D_InFolder).
+static boolean FileExists (const char *path)
+{
+	char *const dir = M_DirName(path);
+	const boolean listed = D_InFolder(dir, M_BaseName(path));
+
+	free(dir);
+
+	return listed && M_FileExists(path);
+}
+#define M_FileExists FileExists
+#endif
+
 // [crispy] auto-load SIGIL.WAD (and SIGIL_SHREDS.WAD) if available
 static boolean LoadSigilWad (const char *iwaddir, boolean pwadtexture)
 {

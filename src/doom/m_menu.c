@@ -710,11 +710,12 @@ enum
     n3ds_hud,
     n3ds_weapons,
     n3ds_fps,
-    n3ds_sep_bottom_,
 
     n3ds_sep_top,
     n3ds_smooth,
-    n3ds_stereo, // no blank row after it: the page has room for 18
+    n3ds_antialiasing,
+    n3ds_textures,
+    n3ds_stereo, // no blank rows between: the page has room for 18
 
     n3ds_sep_controls,
     n3ds_dualstick,
@@ -722,7 +723,6 @@ enum
     n3ds_touchturn,
     n3ds_touchspeed,
     n3ds_freelook,
-    n3ds_sep_controls_,
 
     n3ds_next,
     n3ds_prev,
@@ -786,9 +786,57 @@ static void M_N3DSToggleFps(int choice)
     n3ds_show_fps = !n3ds_show_fps;
 }
 
+extern void I_ReInitGraphics(int reinit);
+extern void EnableLoadingDisk(void);
+extern void AM_LevelInit(boolean reinit);
+
+static void M_CrispyLeaveHires(void) // the GPU draws at the screen's own resolution
+{
+    crispy->hires = 0;
+    I_ReInitGraphics(REINIT_FRAMEBUFFERS | REINIT_TEXTURES | REINIT_ASPECTRATIO);
+    R_ExecuteSetViewSize();
+    R_FillBackScreen();
+    EnableLoadingDisk();
+    AM_LevelInit(true);
+}
+
 static void M_N3DSToggleSmooth(int choice)
 {
-    n3ds_smooth_scaling = !n3ds_smooth_scaling;
+    // GPU smooth, GPU sharp, software, software smooth.
+    int look = n3ds_renderer ? !n3ds_filter : n3ds_smooth_scaling ? 3 : 2;
+
+    if (!N3DS_IsNew3DS())
+    {
+        n3ds_smooth_scaling = !n3ds_smooth_scaling;
+        return;
+    }
+
+    look = (look + (choice ? 1 : 3)) % 4;
+    n3ds_renderer = look < 2;
+
+    if (n3ds_renderer && crispy->hires)
+    {
+        crispy->post_rendering_hook = M_CrispyLeaveHires;
+    }
+
+    if (look < 2)
+    {
+        n3ds_filter = look == 0;
+    }
+    else
+    {
+        n3ds_smooth_scaling = look == 3;
+    }
+}
+
+static void M_N3DSChangeAntialias(int choice)
+{
+    n3ds_antialias = (n3ds_antialias + (choice ? 1 : 2)) % 3;
+}
+
+static void M_N3DSToggleSharper(int choice)
+{
+    n3ds_sharper = !n3ds_sharper;
 }
 
 // Off, then 1 to N3DS_STEREO_MAX, with the 3D slider up.
@@ -806,8 +854,9 @@ static menuitem_t N3DSMenu[]=
     {3,"",	M_N3DSToggleWeapons,'w'},
     {3,"",	M_N3DSToggleFps,'f'},
     {-1,"",0,'\0'},
-    {-1,"",0,'\0'},
     {3,"",	M_N3DSToggleSmooth,'s'},
+    {3,"",	M_N3DSChangeAntialias,'a'},
+    {3,"",	M_N3DSToggleSharper,'x'},
     {3,"",	M_N3DSChangeStereo,'3'},
     {-1,"",0,'\0'},
     {3,"",	M_N3DSToggleDualStick,'d'},
@@ -815,7 +864,6 @@ static menuitem_t N3DSMenu[]=
     {3,"",	M_N3DSToggleTouchTurn,'t'},
     {3,"",	M_N3DSChangeTouchSpeed,'s'},
     {3,"",	M_N3DSToggleFreeLook,'l'},
-    {-1,"",0,'\0'},
     {1,"",	M_CrispnessNext,'n'},
     {1,"",	M_CrispnessPrev,'p'},
 };
@@ -1816,7 +1864,15 @@ static void M_DrawN3DS(void)
     M_DrawCrispnessItem(n3ds_fps, "Frame Counter", n3ds_show_fps, true);
 
     M_DrawCrispnessSeparator(n3ds_sep_top, "Top Screen");
-    M_DrawCrispnessItem(n3ds_smooth, "Smooth Pixel Scaling", n3ds_smooth_scaling, true);
+    M_DrawN3DSChoice(n3ds_smooth, "Graphics", n3ds_renderer
+                     ? (n3ds_filter ? "GPU, Smooth" : "GPU, Sharp")
+                     : (n3ds_smooth_scaling ? "Software, Smooth" : "Software"), true);
+    M_DrawN3DSChoice(n3ds_antialiasing, "Anti-Aliasing",
+                     n3ds_antialias == 0 ? "Off" : n3ds_antialias == 1 ? "2x" : "4x, in 3D 2x",
+                     n3ds_renderer);
+    M_DrawN3DSChoice(n3ds_textures, "Smooth Textures",
+                     n3ds_sharper ? "Enlarged" : "Original",
+                     n3ds_renderer && n3ds_filter);
     M_snprintf(depth, sizeof(depth), "%d", n3ds_stereo_depth);
     M_DrawN3DSChoice(n3ds_stereo, "3D Depth",
                      n3ds_stereo_depth > 0 ? depth : "Off", true);
@@ -1888,7 +1944,7 @@ static void M_DrawCrispness1(void)
 
     M_DrawCrispnessSeparator(crispness_sep_rendering, "Rendering");
 #ifdef __3DS__
-    M_DrawCrispnessItem(crispness_hires, "High Resolution Rendering", crispy->hires, N3DS_IsNew3DS());
+    M_DrawCrispnessItem(crispness_hires, "High Resolution Rendering", crispy->hires, N3DS_IsNew3DS() && !n3ds_renderer);
 #else
     M_DrawCrispnessItem(crispness_hires, "High Resolution Rendering", crispy->hires, true);
 #endif
@@ -1899,7 +1955,9 @@ static void M_DrawCrispness1(void)
     M_DrawCrispnessItem(crispness_uncapped, "Uncapped Framerate", crispy->uncapped, true);
     M_DrawN3DSChoice(crispness_fpslimit, "Framerate Limit", "60", false);
     M_DrawN3DSChoice(crispness_vsync, "Enable VSync", "On", false);
-    M_DrawCrispnessItem(crispness_smoothscaling, "Smooth Pixel Scaling", n3ds_smooth_scaling, true);
+    M_DrawN3DSChoice(crispness_smoothscaling, "Graphics", n3ds_renderer
+                     ? (n3ds_filter ? "GPU, Smooth" : "GPU, Sharp")
+                     : (n3ds_smooth_scaling ? "Software, Smooth" : "Software"), true);
 #else
     M_DrawCrispnessMultiItem(crispness_widescreen, "Aspect Ratio", multiitem_widescreen, crispy->widescreen, aspect_ratio_correct == 1);
     M_DrawCrispnessItem(crispness_uncapped, "Uncapped Framerate", crispy->uncapped, true);
@@ -4019,3 +4077,10 @@ void M_LoadGameVerMismatch ()
 	messageToPrint = 2;
 	S_StartSoundOptional(NULL, sfx_mnuopn, sfx_swtchn); // [NS] Optional menu sounds.
 }
+
+#ifdef N3DS_TIMING
+const char *M_PageName(void) // (for the timing build's tests)
+{
+    return currentMenu == &N3DSDef ? "n3ds" : "";
+}
+#endif

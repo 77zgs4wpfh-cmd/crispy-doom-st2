@@ -40,6 +40,9 @@ typedef struct
 } iwad_t;
 
 boolean D_IsIWADName(const char *name);
+#ifdef __3DS__
+boolean D_InFolder(const char *folder, const char *name);
+#endif
 char *D_FindWADByName(const char *filename);
 char *D_TryFindWADByName(const char *filename);
 char *D_FindIWAD(int mask, GameMission_t *mission);
