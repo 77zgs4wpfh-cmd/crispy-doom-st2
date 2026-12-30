@@ -54,9 +54,9 @@
 // about 8 pixels apart (of the screen's 400), and a wall 24 units away
 // about 24 pixels apart the other way.
 
-#define STEREO_HALF_DISTANCE 4.0 // map units, at strength 1
-#define STEREO_CONVERGENCE 96.0  // map units
-#define STEREO_WEAPON_DEPTH 40.0 // map units: the weapon, in front of the screen
+#define STEREO_HALF_DISTANCE 0.8 // map units, at strength 1
+#define STEREO_CONVERGENCE 16.0  // map units
+#define STEREO_WEAPON_DEPTH STEREO_CONVERGENCE // the weapon: no shift
 
 static int stereo_eye = 0;       // 1 right, -1 left, 0 no stereo
 static fixed_t stereo_half_distance;
