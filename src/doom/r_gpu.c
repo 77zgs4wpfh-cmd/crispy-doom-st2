@@ -991,7 +991,7 @@ static void AddSky(void)
     scene.sky = g; scene.sky_first = nv; if (!(v = Add(34))) { scene.sky = NULL; return; }
     for (i = 0; i <= 16; ++i, v += 2)
     {
-        const float x = scene.vw * (-0.1f + 1.2f * i / 16), a = atanf((scene.vw / 2 - x) / scene.proj) * (512.0f / (float) M_PI);
+        const float x = scene.vw * (-0.2f + 1.4f * i / 16), a = atanf((scene.vw / 2 - x) / scene.proj) * (512.0f / (float) M_PI);
         const float turn_ = (float) ((viewangle >> 12) / 1048576.0 * 1024.0) + add; float u = sign * (turn_ + a) / g->pw;
         if (g->pw != g->w) u = u; // (rare: such a sky shows its padding)
         v[0] = (vert_t) { x, 0, 0, u, (mid - horizon * scale) / g->ph, BRIGHT }; v[1] = (vert_t) { x, scene.vh, 0, u, (mid + (scene.vh - horizon) * scale) / g->ph, BRIGHT };
@@ -1013,9 +1013,9 @@ static int PutIndices(int item)
     }
     return n;
 }
-#define EYE_HALF 4.0f       // as r_main.c's software stereo: half the distance between the eyes,
-#define EYE_FOCUS 96.0f     // what is this far is at the screen,
-#define GUN_DEPTH 40.0f     // and the weapon seems to be here
+#define EYE_HALF 3.5f       // as r_main.c's software stereo: half the distance between the eyes,
+#define EYE_FOCUS 19.0f     // what is this far is at the screen,
+#define GUN_DEPTH EYE_FOCUS // and the weapon is at the screen too
 static int sky_index, sky_n;
 
 void GR_RenderPlayerView(player_t *player)

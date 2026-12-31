@@ -978,6 +978,13 @@ extern fixed_t r_stereo_psprite_shift; // [3DS] r_main.c
 
 void R_DrawPSprite (pspdef_t* psp, psprnum_t psprnum) // [crispy] differentiate gun from flash sprites
 {
+    // [3DS] Stereoscopic 3D: undo this eye's moved projection center, so
+    // that the weapon (and Strife's targeter) stays at screen depth.
+#ifdef __3DS__
+    const fixed_t stereo_shift = r_stereo_psprite_shift;
+#else
+    const fixed_t stereo_shift = 0;
+#endif
     fixed_t		tx;
     int			x1;
     int			x2;
@@ -1015,14 +1022,14 @@ void R_DrawPSprite (pspdef_t* psp, psprnum_t psprnum) // [crispy] differentiate 
 	
     // [crispy] fix sprite offsets for mirrored sprites
     tx -= flip ? 2 * tx - spriteoffset[lump] + spritewidth[lump] : spriteoffset[lump];
-    x1 = (centerxfrac + FixedMul (tx,pspritescale) ) >>FRACBITS;
+    x1 = (centerxfrac + stereo_shift + FixedMul (tx,pspritescale) ) >>FRACBITS;
 
     // off the right side
     if (x1 > viewwidth)
 	return;		
 
     tx +=  spritewidth[lump];
-    x2 = ((centerxfrac + FixedMul (tx, pspritescale) ) >>FRACBITS) - 1;
+    x2 = ((centerxfrac + stereo_shift + FixedMul (tx, pspritescale) ) >>FRACBITS) - 1;
 
     // off the left side
     if (x2 < 0)
@@ -1122,34 +1129,6 @@ void R_DrawPSprite (pspdef_t* psp, psprnum_t psprnum) // [crispy] differentiate 
         }
     }
 
-#ifdef __3DS__
-    // [3DS] Stereoscopic 3D: each eye sees the weapon a little apart. Moved
-    // after the bobbing's interpolation, which remembers the last position
-    // drawn: with both eyes there, the right eye slid toward the left one's.
-    if (r_stereo_psprite_shift != 0)
-    {
-        const int shift = (r_stereo_psprite_shift + FRACUNIT / 2) >> FRACBITS;
-        int sx1 = vis->x1 + shift;
-        int sx2 = vis->x2 + shift;
-
-        if (sx1 < 0)
-        {
-            vis->startfrac += vis->xiscale * -sx1;
-            sx1 = 0;
-        }
-        if (sx2 >= viewwidth)
-        {
-            sx2 = viewwidth - 1;
-        }
-        if (sx1 > sx2)
-        {
-            return;
-        }
-
-        vis->x1 = sx1;
-        vis->x2 = sx2;
-    }
-#endif
 
     // [crispy] free look
     vis->texturemid += FixedMul(((centery - viewheight / 2) << FRACBITS), pspriteiscale) >> detailshift;
