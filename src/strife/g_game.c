@@ -651,6 +651,12 @@ void G_BuildTiccmd (ticcmd_t* cmd, int maketic)
             // deflection is small.
             joyxmove = FixedMul(FixedMul(joyxmove, joyxmove), joyxmove);
             joyxmove = joyxmove * joystick_turn_sensitivity / 10;
+#ifdef __3DS__
+            if (n3ds_dual_stick) // the C-stick turns
+            {
+                joyxmove = joyxmove * BETWEEN(1, 20, n3ds_cstick_speed) / 10;
+            }
+#endif
             angle -= FixedMul(angleturn[1], joyxmove);
         }
         else if (joystick_turn_sensitivity)

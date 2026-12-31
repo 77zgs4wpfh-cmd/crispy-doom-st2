@@ -200,6 +200,8 @@ int n3ds_map_zoom = 150;
 int n3ds_weapon_bar = 0;
 int n3ds_config_version = 0;
 int n3ds_stereo_depth = 3;
+int n3ds_cstick_dead_zone = 15;
+int n3ds_cstick_speed = 10;
 
 void N3DS_BindVariables(void)
 {
@@ -218,6 +220,8 @@ void N3DS_BindVariables(void)
     M_BindIntVariable("n3ds_run_mode",       &n3ds_run_mode);
     M_BindIntVariable("n3ds_touch_turn",     &n3ds_touch_turn);
     M_BindIntVariable("n3ds_touch_speed",    &n3ds_touch_speed);
+    M_BindIntVariable("n3ds_cstick_dead_zone", &n3ds_cstick_dead_zone);
+    M_BindIntVariable("n3ds_cstick_speed",   &n3ds_cstick_speed);
 
     {
         int i;
@@ -1800,6 +1804,44 @@ static int ChooseItem(const char *title, const char *const *items, int count,
     return -2;
 }
 
+// The mods, any number of them ticked. Item 0 starts the game. Returns 0
+// to start, -1 for B (back) and -2 for START (quit).
+static int ChooseMods(const char *title, char *const *mods, int count,
+                      boolean *chosen, const char *help)
+{
+    static char labels[MAX_MODS + 1][64];
+    const char *items[MAX_MODS + 1];
+    int selected = 0, i;
+
+    for (;;)
+    {
+        items[0] = "Start game";
+
+        for (i = 1; i <= count; ++i)
+        {
+            M_snprintf(labels[i], sizeof(labels[i]), "[%c] %s",
+                       chosen[i - 1] ? 'x' : ' ', mods[i - 1]);
+            items[i] = labels[i];
+        }
+
+        selected = ChooseItem(title, items, count + 1, selected, help);
+
+        if (selected <= 0)
+        {
+            return selected;
+        }
+
+        chosen[selected - 1] = !chosen[selected - 1];
+    }
+}
+
+static boolean IsWad(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+
+    return dot != NULL && !strcasecmp(dot, ".wad");
+}
+
 static void ShowNoGame(void)
 {
     boolean released = false;
@@ -1831,12 +1873,13 @@ static void BackToPicker(void)
 
 boolean N3DS_PickGame(int *argc, char ***argv)
 {
-    static char *args[24];
+    static char *args[MAX_MODS + 32];
     const char *games[arrlen(iwad_names)];
     const char *game_files[arrlen(iwad_names)];
-    char *mods[MAX_MODS + 1];
+    char *mods[MAX_MODS];
+    boolean chosen[MAX_MODS] = { false };
     char last_game[64] = "", last_mod[256] = "";
-    int num_games = 0, num_mods, game = 0, mod = 0, i;
+    int num_games = 0, num_mods, game = 0, result, pass, i, j;
     boolean shown = false;
     FILE *file;
 
@@ -1860,9 +1903,7 @@ boolean N3DS_PickGame(int *argc, char ***argv)
         }
     }
 
-    // The first item is no mod.
-    mods[0] = "No mod";
-    num_mods = 1 + FindMods(mods + 1);
+    num_mods = FindMods(mods);
 
     // The last choice comes first.
     file = fopen(LAST_GAME_FILE, "r");
@@ -1873,9 +1914,18 @@ boolean N3DS_PickGame(int *argc, char ***argv)
         {
             last_game[strcspn(last_game, "\r\n")] = '\0';
         }
-        if (fgets(last_mod, sizeof(last_mod), file) != NULL)
+        // Then one line for each mod that was ticked.
+        while (fgets(last_mod, sizeof(last_mod), file) != NULL)
         {
             last_mod[strcspn(last_mod, "\r\n")] = '\0';
+
+            for (i = 0; i < num_mods; ++i)
+            {
+                if (!strcasecmp(mods[i], last_mod))
+                {
+                    chosen[i] = true;
+                }
+            }
         }
         fclose(file);
     }
@@ -1887,15 +1937,7 @@ boolean N3DS_PickGame(int *argc, char ***argv)
             game = i;
         }
     }
-    for (i = 1; i < num_mods; ++i)
-    {
-        if (!strcasecmp(mods[i], last_mod))
-        {
-            mod = i;
-        }
-    }
-
-    if (num_games == 0 || num_games > 1 || num_mods > 1)
+    if (num_games == 0 || num_games > 1 || num_mods > 0)
     {
         gfxInitDefault();
         consoleInit(GFX_TOP, NULL);
@@ -1922,28 +1964,27 @@ boolean N3DS_PickGame(int *argc, char ***argv)
                 }
             }
 
-            if (num_mods == 1)
+            if (num_mods == 0)
             {
-                mod = 0;
                 break;
             }
 
-            mod = ChooseItem(games[game], (const char *const *) mods, num_mods,
-                             mod, num_games > 1 ? "A: start  B: back  START: exit"
-                                                : "A: start  START: exit");
+            result = ChooseMods(games[game], mods, num_mods, chosen,
+                                num_games > 1
+                                    ? "A: tick/start  B: back  START: exit"
+                                    : "A: tick/start  START: exit");
 
-            // B goes back to the games (or stays here, with only one).
-            if (mod == -2)
+            if (result == -2)
             {
                 gfxExit();
                 return false;
             }
-            if (mod >= 0)
+            if (result == 0)
             {
                 break;
             }
 
-            mod = 0;
+            // B goes back to the games (or stays here, with only one).
         }
 
         gfxExit(); // SDL sets the screens up again
@@ -1953,27 +1994,48 @@ boolean N3DS_PickGame(int *argc, char ***argv)
 
     if (file != NULL)
     {
-        fprintf(file, "%s\n%s\n", game_files[game], mod > 0 ? mods[mod] : "");
+        fprintf(file, "%s\n", game_files[game]);
+
+        for (i = 0; i < num_mods; ++i)
+        {
+            if (chosen[i])
+            {
+                fprintf(file, "%s\n", mods[i]);
+            }
+        }
+
         N3DS_CloseRewrite(file);
     }
 
-    printf("N3DS_PickGame: %s%s%s\n", game_files[game], mod > 0 ? " + " : "",
-           mod > 0 ? mods[mod] : "");
+    printf("N3DS_PickGame: %s\n", game_files[game]);
 
-    // The program's name, the game and the mod.
+    // The program's name, the game and the mods: all the WADs after one
+    // -file, then all the patches after one -deh, each in the list's order.
     i = 0;
     args[i++] = (*argv)[0];
     args[i++] = "-iwad";
     args[i++] = (char *) game_files[game];
 
-    if (mod > 0)
+    for (pass = 0; pass < 2; ++pass)
     {
-        const char *dot = strrchr(mods[mod], '.');
-        static char mod_path[300];
+        boolean first = true;
 
-        M_snprintf(mod_path, sizeof(mod_path), "%s/%s", MODS_FOLDER, mods[mod]);
-        args[i++] = !strcasecmp(dot, ".wad") ? "-file" : "-deh";
-        args[i++] = mod_path;
+        for (j = 0; j < num_mods; ++j)
+        {
+            if (!chosen[j] || IsWad(mods[j]) != (pass == 0))
+            {
+                continue;
+            }
+
+            if (first)
+            {
+                args[i++] = pass == 0 ? "-file" : "-deh";
+                first = false;
+            }
+
+            args[i++] = M_StringJoin(MODS_FOLDER, "/", mods[j], NULL);
+            printf("N3DS_PickGame: + %s\n", mods[j]);
+        }
     }
 
 #ifdef N3DS_TEST_TOOLS

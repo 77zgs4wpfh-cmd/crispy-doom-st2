@@ -854,6 +854,14 @@ static default_t extra_defaults_list[] =
     CONFIG_VARIABLE_INT(n3ds_touch_speed),
 
     //!
+    // Nintendo 3DS: the C-stick's sideways dead zone (percent) and how
+    // fast it turns (10 is normal).
+    //
+
+    CONFIG_VARIABLE_INT(n3ds_cstick_dead_zone),
+    CONFIG_VARIABLE_INT(n3ds_cstick_speed),
+
+    //!
     // Nintendo 3DS: the buttons of each action (libctru's KEY_* bits).
     //
 

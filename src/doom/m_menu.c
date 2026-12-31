@@ -935,6 +935,48 @@ static menu_t  N3DSButtonsDef =
     48,18,
     0
 };
+// [3DS] C-stick calibration.
+enum
+{
+    stick_speed,
+    stick_dead,
+    stick_sep,
+    stick_next,
+    stick_prev,
+    stick_end
+};
+
+static void M_N3DSChangeStickSpeed(int choice)
+{
+    n3ds_cstick_speed = BETWEEN(1, 20, n3ds_cstick_speed + (choice ? 1 : -1));
+}
+
+static void M_N3DSChangeStickDeadZone(int choice)
+{
+    n3ds_cstick_dead_zone = BETWEEN(0, 50, n3ds_cstick_dead_zone
+                                           + (choice ? 5 : -5));
+}
+
+static menuitem_t N3DSStickMenu[] =
+{
+    {3, "", M_N3DSChangeStickSpeed, 's'},
+    {3, "", M_N3DSChangeStickDeadZone, 'd'},
+    {-1, "", 0, '\0'},
+    {1, "", M_CrispnessNext, 'n'},
+    {1, "", M_CrispnessPrev, 'p'},
+};
+
+static void M_DrawN3DSStick(void);
+
+static menu_t N3DSStickDef =
+{
+    stick_end,
+    &OptionsDef,
+    N3DSStickMenu,
+    M_DrawN3DSStick,
+    48, 18,
+    0
+};
 #endif
 
 static menu_t *CrispnessMenus[] =
@@ -942,6 +984,7 @@ static menu_t *CrispnessMenus[] =
 #ifdef __3DS__
 	&N3DSDef,
 	&N3DSButtonsDef,
+    &N3DSStickDef,
 #endif
 	&Crispness1Def,
 	&Crispness2Def,
@@ -1889,6 +1932,24 @@ static void M_DrawN3DS(void)
 
     M_DrawCrispnessGoto(n3ds_next, "Next Page >");
     M_DrawCrispnessGoto(n3ds_prev, "< Last Page");
+
+    dp_translation = NULL;
+}
+
+static void M_DrawN3DSStick(void)
+{
+    char dead[8], speed[8];
+
+    M_DrawCrispnessBackground();
+    M_DrawCrispnessHeader("C-Stick");
+
+    M_snprintf(speed, sizeof(speed), "%d", n3ds_cstick_speed);
+    M_DrawN3DSChoice(stick_speed, "Turning Speed", speed, n3ds_dual_stick);
+    M_snprintf(dead, sizeof(dead), "%d%%", n3ds_cstick_dead_zone);
+    M_DrawN3DSChoice(stick_dead, "Dead Zone", dead, true);
+
+    M_DrawCrispnessGoto(stick_next, "Next Page >");
+    M_DrawCrispnessGoto(stick_prev, "< Prev Page");
 
     dp_translation = NULL;
 }

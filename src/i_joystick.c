@@ -660,6 +660,22 @@ static int N3DS_AxisValue(int value)
     return BETWEEN(-32767, 32767, value);
 }
 
+// The C-stick sideways: nothing inside the dead zone, then from zero up.
+static int N3DS_CStickX(int value)
+{
+    const int dead = 32767 * BETWEEN(0, 50, n3ds_cstick_dead_zone) / 100;
+    const int size = abs(value);
+
+    if (size <= dead)
+    {
+        return 0;
+    }
+
+    value = (int) ((int64_t) (size - dead) * 32767 / (32767 - dead))
+          * (value < 0 ? -1 : 1);
+    return value;
+}
+
 static void N3DS_UpdateArrowKeys(u32 held)
 {
     static u32 last_held = 0;
@@ -754,7 +770,7 @@ static void N3DS_UpdateJoystick(void)
     // Up is positive on the 3DS and negative for SDL.
     axis_values[SDL_CONTROLLER_AXIS_LEFTX] = N3DS_AxisValue(circle_pad.dx);
     axis_values[SDL_CONTROLLER_AXIS_LEFTY] = N3DS_AxisValue(-circle_pad.dy);
-    axis_values[SDL_CONTROLLER_AXIS_RIGHTX] = N3DS_AxisValue(c_stick.dx);
+    axis_values[SDL_CONTROLLER_AXIS_RIGHTX] = N3DS_CStickX(N3DS_AxisValue(c_stick.dx));
     axis_values[SDL_CONTROLLER_AXIS_RIGHTY] = N3DS_AxisValue(-c_stick.dy);
 
     // Dual stick: the Circle Pad moves and strafes, the C-stick turns.
@@ -836,12 +852,14 @@ static void N3DS_UpdateJoystick(void)
     }
 
     ev.data2 = GetAxisStateGamepad(axis_values, joystick_x_axis,
-                                   joystick_x_invert, joystick_x_dead_zone);
+                                   joystick_x_invert,
+                                   n3ds_dual_stick ? 0 : joystick_x_dead_zone);
     ev.data3 = GetAxisStateGamepad(axis_values, joystick_y_axis,
                                    joystick_y_invert, joystick_y_dead_zone);
     ev.data4 = GetAxisStateGamepad(axis_values, joystick_strafe_axis,
                                    joystick_strafe_invert,
-                                   joystick_strafe_dead_zone);
+                                   n3ds_dual_stick ? joystick_strafe_dead_zone
+                                                   : 0);
     ev.data5 = GetAxisStateGamepad(axis_values, joystick_look_axis,
                                    joystick_look_invert,
                                    joystick_look_dead_zone);
