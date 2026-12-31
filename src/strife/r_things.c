@@ -753,8 +753,19 @@ void R_AddSprites (sector_t* sec)
 
 boolean pspr_interp = true; // [crispy] interpolate weapon bobbing
 
+#ifdef __3DS__
+extern fixed_t r_stereo_psprite_shift; // [3DS] r_main.c
+#endif
+
 void R_DrawPSprite (pspdef_t* psp, psprnum_t psprnum) // [crispy] read psprnum
 {
+    // [3DS] Stereoscopic 3D: undo this eye's moved projection center, so
+    // that the weapon (and Strife's targeter) stays at screen depth.
+#ifdef __3DS__
+    const fixed_t stereo_shift = r_stereo_psprite_shift;
+#else
+    const fixed_t stereo_shift = 0;
+#endif
     fixed_t		tx;
     int			x1;
     int			x2;
@@ -789,14 +800,14 @@ void R_DrawPSprite (pspdef_t* psp, psprnum_t psprnum) // [crispy] read psprnum
 
     // [crispy] fix sprite offsets for mirrored sprites
     tx -= flip ? 2 * tx - spriteoffset[lump] + spritewidth[lump] : spriteoffset[lump];
-    x1 = (centerxfrac + FixedMul (tx,pspritescale) ) >>FRACBITS;
+    x1 = (centerxfrac + stereo_shift + FixedMul (tx,pspritescale) ) >>FRACBITS;
 
     // off the right side
     if (x1 > viewwidth)
         return;
 
     tx +=  spritewidth[lump];
-    x2 = ((centerxfrac + FixedMul (tx, pspritescale) ) >>FRACBITS) - 1;
+    x2 = ((centerxfrac + stereo_shift + FixedMul (tx, pspritescale) ) >>FRACBITS) - 1;
 
     // off the left side
     if (x2 < 0)
@@ -902,6 +913,7 @@ void R_DrawPSprite (pspdef_t* psp, psprnum_t psprnum) // [crispy] read psprnum
             pspr_interp = true;
         }
     }
+
 
     // [crispy] free look
     vis->texturemid += FixedMul(pspriteiscale, (centery - viewheight / 2) << FRACBITS);
