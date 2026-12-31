@@ -40,29 +40,21 @@
 #include "a11y.h" // [crispy] A11Y
 
 #ifdef __3DS__
+#include <string.h> // memcpy
 #include "i_video.h" // I_VideoBuffer
 #include "n3ds.h"
 
-// [3DS] Stereoscopic 3D (N3DS_StereoStrength). Each eye is moved sideways
-// by half the eye distance and turned in toward the point straight ahead at
-// STEREO_CONVERGENCE: there, the eyes see the same (screen depth); farther
-// is behind the screen, nearer in front. Turning (instead of shifting the
-// image) keeps every column of the view in both eyes, and the sky, drawn
-// by angle, lands at the farthest depth on its own.
-//
-// At the 3D slider's top, the default depth (3) puts what is far away
-// about 8 pixels apart (of the screen's 400), and a wall 24 units away
-// about 24 pixels apart the other way.
+// [3DS] Stereoscopic 3D (N3DS_StereoStrength), as in PrBoom-Plus-3DS: the
+// eyes look in parallel from side by side, and each one's projection center
+// is moved so that they see the same at STEREO_CONVERGENCE (screen depth).
+// Everything farther is behind the screen; the weapon is on it.
 
-#define STEREO_HALF_DISTANCE 0.8 // map units, at strength 1
-#define STEREO_CONVERGENCE 16.0  // map units
-#define STEREO_WEAPON_DEPTH STEREO_CONVERGENCE // the weapon: no shift
+#define STEREO_HALF_DISTANCE 3.5 // map units, at full strength
+#define STEREO_CONVERGENCE 19.0  // map units: screen depth
 
 static int stereo_eye = 0;       // 1 right, -1 left, 0 no stereo
 static fixed_t stereo_half_distance;
-static angle_t stereo_turn;
-fixed_t r_stereo_psprite_shift;  // the weapon's x on the screen, fixed point
-static fixed_t stereo_weapon_shift;
+fixed_t r_stereo_psprite_shift;  // keeps the weapon in place, fixed point
 #endif
 
 
@@ -1134,8 +1126,6 @@ void R_SetupFrame (player_t* player)
 
         viewx += FixedMul(side, finecosine[right]);
         viewy += FixedMul(side, finesine[right]);
-        // The right eye turns left (the angle grows counterclockwise).
-        viewangle += stereo_eye > 0 ? stereo_turn : -stereo_turn;
     }
 #endif
 
@@ -1220,6 +1210,71 @@ static void R_RenderEyeView (player_t* player)
     NetUpdate ();				
 }
 
+#ifdef __3DS__
+// [3DS] The column/angle tables of the left eye, the right eye and the
+// middle. Building them is slow, so they are kept until something changes.
+typedef struct
+{
+    fixed_t centerxfrac;
+    angle_t clipangle;
+    int viewangletox[FINEANGLES/2];
+    angle_t xtoviewangle[MAXWIDTH+1];
+} stereo_view_t;
+
+static stereo_view_t stereo_view[3];
+
+static void R_UseStereoView (const stereo_view_t *view)
+{
+    centerxfrac = view->centerxfrac;
+    centerx = centerxfrac >> FRACBITS;
+    clipangle = view->clipangle;
+    memcpy(viewangletox, view->viewangletox, sizeof(viewangletox));
+    memcpy(xtoviewangle, view->xtoviewangle, sizeof(xtoviewangle));
+}
+
+static void R_UpdateStereoViews (fixed_t shift)
+{
+    static fixed_t old_shift, old_center, old_focal;
+    static int old_width;
+    int i;
+
+    if (shift == old_shift && centerxfrac == old_center
+     && centerxfrac_nonwide == old_focal && viewwidth == old_width)
+    {
+        return;
+    }
+
+    old_shift = shift;
+    old_center = centerxfrac;
+    old_focal = centerxfrac_nonwide;
+    old_width = viewwidth;
+
+    for (i = 0; i < 3; i++)
+    {
+        const int eye = i == 2 ? 0 : (i == 1 ? 1 : -1);
+        angle_t other;
+
+        centerxfrac = old_center + eye * shift;
+        centerx = centerxfrac >> FRACBITS;
+        R_InitTextureMapping();
+
+        // The view is lopsided: clip to its wider side.
+        other = 0 - xtoviewangle[viewwidth];
+        if (other > clipangle)
+        {
+            clipangle = other;
+        }
+
+        stereo_view[i].centerxfrac = centerxfrac;
+        stereo_view[i].clipangle = clipangle;
+        memcpy(stereo_view[i].viewangletox, viewangletox, sizeof(viewangletox));
+        memcpy(stereo_view[i].xtoviewangle, xtoviewangle, sizeof(xtoviewangle));
+    }
+
+    R_UseStereoView(&stereo_view[2]);
+}
+#endif
+
 void R_RenderPlayerView (player_t* player)
 {
 #ifdef __3DS__
@@ -1234,28 +1289,28 @@ void R_RenderPlayerView (player_t* player)
     {
         const double half = STEREO_HALF_DISTANCE * strength;
         const double focal = (double) projection / FRACUNIT;
-        stereo_half_distance = (fixed_t) (half * FRACUNIT);
-        stereo_turn = (angle_t) (atan(half / STEREO_CONVERGENCE)
-                                 / (2.0 * M_PI) * 4294967296.0);
-        // Where the weapon is for each eye, on the screen.
-        stereo_weapon_shift = (fixed_t) (half * focal
-                                         * (1.0 / STEREO_CONVERGENCE
-                                            - 1.0 / STEREO_WEAPON_DEPTH)
+        const fixed_t shift = (fixed_t) (half * focal / STEREO_CONVERGENCE
                                          * FRACUNIT);
 
+        stereo_half_distance = (fixed_t) (half * FRACUNIT);
+        R_UpdateStereoViews(shift);
+
         stereo_eye = 1;
-        r_stereo_psprite_shift = stereo_weapon_shift;
+        R_UseStereoView(&stereo_view[1]);
+        r_stereo_psprite_shift = -shift;
         R_RenderEyeView(player);
         N3DS_StereoSaveEye(1, I_VideoBuffer, SCREENWIDTH, SCREENHEIGHT);
 
         stereo_eye = -1;
-        r_stereo_psprite_shift = -stereo_weapon_shift;
+        R_UseStereoView(&stereo_view[0]);
+        r_stereo_psprite_shift = shift;
         R_RenderEyeView(player);
         N3DS_StereoSaveEye(-1, I_VideoBuffer, SCREENWIDTH, SCREENHEIGHT);
 
         // The view as the rest of the game sees it (the automap overlay)
         // is again in between both eyes.
         stereo_eye = 0;
+        R_UseStereoView(&stereo_view[2]);
         r_stereo_psprite_shift = 0;
         R_SetupFrame(player);
         return;
