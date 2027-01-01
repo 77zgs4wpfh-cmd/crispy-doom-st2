@@ -862,6 +862,13 @@ static default_t extra_defaults_list[] =
     CONFIG_VARIABLE_INT(n3ds_cstick_speed),
 
     //!
+    // Nintendo 3DS: brightness and contrast, 0 (unchanged) to 10.
+    //
+
+    CONFIG_VARIABLE_INT(n3ds_brightness),
+    CONFIG_VARIABLE_INT(n3ds_contrast),
+
+    //!
     // Nintendo 3DS: the buttons of each action (libctru's KEY_* bits).
     //
 

@@ -178,7 +178,7 @@ boolean N3DS_StrifeDrawBottom(pixel_t *screen)
     N3DS_ClearReservedTouch();
 
     if (gamestate != GS_LEVEL || !gametic || players[displayplayer].mo == NULL
-     || (!bar && !map))
+     )
     {
         return false;
     }
@@ -187,8 +187,22 @@ boolean N3DS_StrifeDrawBottom(pixel_t *screen)
     {
         // Top, middle or bottom of the screen.
         memset(screen, 0, N3DS_BOTTOM_WIDTH * N3DS_BOTTOM_HEIGHT * sizeof(*screen));
-        DrawStatusBar(screen, n3ds_hud_position * (N3DS_BOTTOM_HEIGHT - BAR_HEIGHT) / 2);
-        UpdateInventoryTouch(n3ds_hud_position * (N3DS_BOTTOM_HEIGHT - BAR_HEIGHT) / 2);
+        if (bar)
+        {
+            DrawStatusBar(screen, n3ds_hud_position * (N3DS_BOTTOM_HEIGHT - BAR_HEIGHT) / 2);
+            UpdateInventoryTouch(n3ds_hud_position * (N3DS_BOTTOM_HEIGHT - BAR_HEIGHT) / 2);
+        }
+
+        {
+            byte *playpal = W_CacheLumpName("PLAYPAL", PU_STATIC);
+
+            N3DS_KeyboardButton(screen,
+                bar && n3ds_hud_position == 0 ? N3DS_BOTTOM_HEIGHT - 28 : 4,
+                V_GetPaletteIndex(playpal, 128, 128, 128),
+                V_GetPaletteIndex(playpal, 0, 0, 0),
+                V_GetPaletteIndex(playpal, 255, 255, 255));
+            W_ReleaseLumpName("PLAYPAL");
+        }
     }
     else if (bar && n3ds_hud_position == 2)
     {

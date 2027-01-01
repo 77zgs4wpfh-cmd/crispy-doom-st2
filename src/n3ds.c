@@ -202,6 +202,8 @@ int n3ds_config_version = 0;
 int n3ds_stereo_depth = 3;
 int n3ds_cstick_dead_zone = 15;
 int n3ds_cstick_speed = 10;
+int n3ds_brightness = 0;
+int n3ds_contrast = 0;
 
 void N3DS_BindVariables(void)
 {
@@ -222,6 +224,8 @@ void N3DS_BindVariables(void)
     M_BindIntVariable("n3ds_touch_speed",    &n3ds_touch_speed);
     M_BindIntVariable("n3ds_cstick_dead_zone", &n3ds_cstick_dead_zone);
     M_BindIntVariable("n3ds_cstick_speed",   &n3ds_cstick_speed);
+    M_BindIntVariable("n3ds_brightness",     &n3ds_brightness);
+    M_BindIntVariable("n3ds_contrast",       &n3ds_contrast);
 
     {
         int i;
@@ -521,6 +525,37 @@ static void DrawKeyboardButton(pixel_t *screen, int y, int gray, int black,
     }
 
     FillRect(screen, BUTTON_X + 8, y + 17, 8, 2, white);
+}
+
+// Contrast spreads the colors from the middle (up to 1.5 times), brightness
+// lifts them all (up to 60 of 255).
+int N3DS_AdjustColor(int value)
+{
+    const int contrast = 100 + 5 * BETWEEN(0, 10, n3ds_contrast);
+
+    value = (value - 128) * contrast / 100 + 128
+          + 6 * BETWEEN(0, 10, n3ds_brightness);
+
+    return BETWEEN(0, 255, value);
+}
+
+void N3DS_KeyboardButton(pixel_t *screen, int y, int gray, int black,
+                         int white)
+{
+    static boolean was_touching = false;
+    int tx, ty;
+    const boolean touching = N3DS_GetTouch(&tx, &ty);
+
+    N3DS_ReserveTouch(0, y, BUTTON_X + BUTTON_SIZE + 8, BUTTON_SIZE + 4);
+    DrawKeyboardButton(screen, y, gray, black, white);
+
+    if (touching && !was_touching && tx < BUTTON_X + BUTTON_SIZE + 8
+     && ty >= y && ty < y + BUTTON_SIZE + 4)
+    {
+        N3DS_ShowKeyboard(true);
+    }
+
+    was_touching = touching;
 }
 
 void N3DS_DrawMapButtons(pixel_t *screen, int map_y, int map_height,

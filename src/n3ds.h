@@ -182,6 +182,12 @@ extern int n3ds_run_mode;
 extern int n3ds_touch_turn;  // sliding on the bottom screen turns
 extern int n3ds_touch_speed; // 1-10
 extern int n3ds_cstick_dead_zone; // sideways, percent: 0-50
+extern int n3ds_brightness;       // 0-10
+extern int n3ds_contrast;         // 0-10
+int N3DS_AdjustColor(int value);  // a palette color's channel, by both
+// The keyboard button, drawn and tapped (for when the map is not shown).
+void N3DS_KeyboardButton(pixel_t *screen, int y, int gray, int black,
+                         int white);
 extern int n3ds_cstick_speed;     // turning, 1-20 (10 as before)
 extern int n3ds_touch_look;  // and up and down (the game sets it)
 

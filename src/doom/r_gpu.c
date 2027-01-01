@@ -87,6 +87,7 @@ static entry_t *patches[HASH];
 static const byte *trans_seen[64]; static int num_trans;
 
 static boolean ready, failed; static u32 frame_no = 1; static u32 base_colors[256]; static int base_gamma = -1;
+static int base_key = -1;
 int gr_16bit = 1, gr_bias = 0, gr_nearmip = 1;  // 16 bits a dot for the enlarged textures (2: for all), their LOD bias in quarters, no blending between sizes (that took the GPU twice as long: 12 ms instead of 6). (perf_bench.c tries them)
 static int applied_look, less_detail;           // enlarged | 16 bits << 1; the enlarged ones are read at the original size
 #define LOOK_NOW ((n3ds_sharper && n3ds_filter) | gr_16bit << 1)
@@ -519,12 +520,13 @@ static void Finish(void)
 static void MakeBaseColors(void)
 {
     const byte *pal; int i;
-    if (base_gamma == crispy->gamma) return;
-    if (base_gamma >= 0) { Finish(); C3D_FrameSync(); ForAll(FreeTexture); }
-    base_gamma = crispy->gamma; pal = W_CacheLumpName(DEH_String("PLAYPAL"), PU_STATIC);
+    const int key = crispy->gamma + 100 * n3ds_brightness + 10000 * n3ds_contrast;
+    if (base_key == key) return;
+    if (base_key >= 0) { Finish(); C3D_FrameSync(); ForAll(FreeTexture); }
+    base_key = key; base_gamma = crispy->gamma; pal = W_CacheLumpName(DEH_String("PLAYPAL"), PU_STATIC);
     for (i = 0; i < 256; ++i)
-        base_colors[i] = ((u32) (gamma2table[base_gamma][pal[i * 3]] & ~3) << 24) | ((u32) (gamma2table[base_gamma][pal[i * 3 + 1]] & ~3) << 16)
-                       | ((u32) (gamma2table[base_gamma][pal[i * 3 + 2]] & ~3) << 8) | 0xFF;
+        base_colors[i] = ((u32) N3DS_AdjustColor(gamma2table[base_gamma][pal[i * 3]] & ~3) << 24) | ((u32) N3DS_AdjustColor(gamma2table[base_gamma][pal[i * 3 + 1]] & ~3) << 16)
+                       | ((u32) N3DS_AdjustColor(gamma2table[base_gamma][pal[i * 3 + 2]] & ~3) << 8) | 0xFF;
     W_ReleaseLumpName(DEH_String("PLAYPAL"));
 }
 // Across: the light levels, the last column always full. Down: the distance. How dark each COLORMAP row is, is
@@ -532,9 +534,9 @@ static void MakeBaseColors(void)
 static void MakeLights(void)
 {
     static int levels; static const lighttable_t *maps; static int gamma = -1; float row[33][3]; u32 *p; int x, y, c, i;
-    if (levels == LIGHTLEVELS && maps == colormaps && gamma == base_gamma) return;
+    if (levels == LIGHTLEVELS && maps == colormaps && gamma == base_key) return;
     if (levels) { Finish(); }
-    levels = LIGHTLEVELS; maps = colormaps; gamma = base_gamma;
+    levels = LIGHTLEVELS; maps = colormaps; gamma = base_key;
     for (y = 0; y < 32; ++y) for (c = 0; c < 3; ++c)
     {
         double a = 0, b = 0; const int s = 24 - 8 * c;

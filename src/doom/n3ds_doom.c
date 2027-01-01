@@ -132,7 +132,7 @@ boolean N3DS_DoomDrawBottom(pixel_t *screen)
     N3DS_ClearReservedTouch();
 
     if (gamestate != GS_LEVEL || !gametic || players[displayplayer].mo == NULL
-     || (!bar && !map && !weapons))
+     )
     {
         return false;
     }
@@ -146,6 +146,10 @@ boolean N3DS_DoomDrawBottom(pixel_t *screen)
         {
             DrawStatusBar(screen, n3ds_hud_position * (height - ST_HEIGHT) / 2);
         }
+
+        // The keyboard button stays; out of the way of a bar at the top.
+        N3DS_KeyboardButton(screen, bar && n3ds_hud_position == 0
+                                    ? height - 28 : 4, 100, 0, 4);
     }
     else if (bar && n3ds_hud_position == 2)
     {

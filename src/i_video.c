@@ -1053,9 +1053,21 @@ void I_SetPalette (byte *doompalette)
 
         // [crispy] intermediate gamma levels
         palette[i].a = 0xFFU;
+        #ifdef __3DS__
+        palette[i].r = N3DS_AdjustColor(gamma2table[crispy->gamma][*doompalette++] & ~3);
+#else
         palette[i].r = gamma2table[crispy->gamma][*doompalette++] & ~3;
+#endif
+        #ifdef __3DS__
+        palette[i].g = N3DS_AdjustColor(gamma2table[crispy->gamma][*doompalette++] & ~3);
+#else
         palette[i].g = gamma2table[crispy->gamma][*doompalette++] & ~3;
+#endif
+        #ifdef __3DS__
+        palette[i].b = N3DS_AdjustColor(gamma2table[crispy->gamma][*doompalette++] & ~3);
+#else
         palette[i].b = gamma2table[crispy->gamma][*doompalette++] & ~3;
+#endif
     }
 
     palette_to_set = true;

@@ -768,6 +768,9 @@ enum
     stick_speed,
     stick_dead,
     stick_sep,
+    stick_bright,
+    stick_contrast,
+    stick_sep2,
     stick_next,
     stick_prev,
     stick_end
@@ -784,10 +787,30 @@ static void M_N3DSChangeStickDeadZone(int choice)
                                            + (choice ? 5 : -5));
 }
 
+// The picture's colors change at once.
+static void M_N3DSChangePicture(int *setting, int choice)
+{
+    *setting = BETWEEN(0, 10, *setting + (choice ? 1 : -1));
+    I_SetPalette(W_CacheLumpName(DEH_String("PLAYPAL"), PU_CACHE));
+}
+
+static void M_N3DSChangeBrightness(int choice)
+{
+    M_N3DSChangePicture(&n3ds_brightness, choice);
+}
+
+static void M_N3DSChangeContrast(int choice)
+{
+    M_N3DSChangePicture(&n3ds_contrast, choice);
+}
+
 static menuitem_t N3DSStickMenu[] =
 {
     {2, "", M_N3DSChangeStickSpeed, 's'},
     {2, "", M_N3DSChangeStickDeadZone, 'd'},
+    {-1, "", 0, '\0'},
+    {2, "", M_N3DSChangeBrightness, 'b'},
+    {2, "", M_N3DSChangeContrast, 'c'},
     {-1, "", 0, '\0'},
     {1, "", M_CrispnessNext, 'n'},
     {1, "", M_CrispnessPrev, 'p'},
@@ -1803,15 +1826,20 @@ static void M_DrawN3DS(void)
 
 static void M_DrawN3DSStick(void)
 {
-    char dead[8], speed[8];
+    char dead[8], speed[8], bright[8], contrast[8];
 
     M_DrawCrispnessBackground();
-    M_DrawCrispnessHeader("C-Stick");
+    M_DrawCrispnessHeader("C-Stick and Picture");
 
     M_snprintf(speed, sizeof(speed), "%d", n3ds_cstick_speed);
     M_DrawN3DSChoice(stick_speed, "Turning Speed", speed, n3ds_dual_stick);
     M_snprintf(dead, sizeof(dead), "%d%%", n3ds_cstick_dead_zone);
     M_DrawN3DSChoice(stick_dead, "Dead Zone", dead, true);
+
+    M_snprintf(bright, sizeof(bright), "%d", n3ds_brightness);
+    M_DrawN3DSChoice(stick_bright, "Brightness", bright, true);
+    M_snprintf(contrast, sizeof(contrast), "%d", n3ds_contrast);
+    M_DrawN3DSChoice(stick_contrast, "Contrast", contrast, true);
 
     M_DrawCrispnessGoto(stick_next, "Next Page >");
     M_DrawCrispnessGoto(stick_prev, "< Prev Page");
