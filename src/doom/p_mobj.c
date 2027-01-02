@@ -24,6 +24,7 @@
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "r_main.h"
 #include "sounds.h"
 
 #include "st_stuff.h"
@@ -72,6 +73,13 @@ P_SetMobjState
 	}
 
 	st = &states[state];
+#ifdef __3DS__
+        // [3DS] a barrel's explosion, at its third frame (BEXP C)
+        if (state == S_BEXP3 && mobj->type == MT_BARREL)
+        {
+            R_AddQuake(mobj, 18);
+        }
+#endif
 	mobj->state = st;
 	mobj->tics = st->tics;
 	mobj->sprite = st->sprite;
@@ -133,6 +141,14 @@ static statenum_t P_LatestSafeState(statenum_t state)
 static void P_ExplodeMissileSafe (mobj_t* mo, boolean safe)
 {
     mo->momx = mo->momy = mo->momz = 0;
+
+#ifdef __3DS__
+    // [3DS] a Cyberdemon's rocket hitting
+    if (mo->type == MT_ROCKET && mo->target && mo->target->type == MT_CYBORG)
+    {
+        R_AddQuake(mo, 16);
+    }
+#endif
 
     P_SetMobjState (mo, safe ? P_LatestSafeState(mobjinfo[mo->type].deathstate) : mobjinfo[mo->type].deathstate);
 

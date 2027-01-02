@@ -1051,6 +1051,92 @@ static inline boolean CheckLocalView(const player_t *player)
 }
 
 
+#ifdef __3DS__
+// [3DS] Screen shake, as the RetroShake mod's A_QuakeEx(3, 3, 3, tics, 0,
+// 768, "", QF_SCALEDOWN): each frame the view jumps by up to 3 map units on
+// each axis, fading out, within 768 units. Quakes don't add up, and no
+// damage or thrust. Only the view moves, and the game's random numbers
+// are left alone.
+#define QUAKE_MAX 16
+#define QUAKE_INTENSITY (3 * FRACUNIT)
+#define QUAKE_RADIUS (768 * FRACUNIT)
+
+static struct
+{
+    fixed_t x, y;
+    int start, tics;
+} quakes[QUAKE_MAX];
+
+static fixed_t quake_x, quake_y, quake_z; // this frame's offset
+
+void R_ClearQuakes (void)
+{
+    memset(quakes, 0, sizeof(quakes));
+}
+
+void R_AddQuake (const struct mobj_s *mo, int tics)
+{
+    int i, oldest = 0;
+
+    for (i = 1; i < QUAKE_MAX; i++)
+    {
+        if (quakes[i].start + quakes[i].tics
+            < quakes[oldest].start + quakes[oldest].tics)
+        {
+            oldest = i;
+        }
+    }
+
+    quakes[oldest].x = mo->x;
+    quakes[oldest].y = mo->y;
+    quakes[oldest].start = leveltime;
+    quakes[oldest].tics = tics;
+}
+
+static fixed_t R_QuakeJitter (fixed_t intensity)
+{
+    return intensity ? rand() % (2 * intensity + 1) - intensity : 0;
+}
+
+// Once a frame, so that both eyes see the same.
+static void R_UpdateQuake (const player_t *player)
+{
+    fixed_t strongest = 0;
+    int i;
+
+    quake_x = quake_y = quake_z = 0;
+
+    if (!n3ds_screen_shake || paused || (menuactive && !netgame))
+    {
+        return;
+    }
+
+    for (i = 0; i < QUAKE_MAX; i++)
+    {
+        const int left = quakes[i].start + quakes[i].tics - leveltime;
+        fixed_t intensity;
+
+        if (left <= 0 || left > quakes[i].tics
+         || P_AproxDistance(player->mo->x - quakes[i].x,
+                            player->mo->y - quakes[i].y) > QUAKE_RADIUS)
+        {
+            continue;
+        }
+
+        intensity = QUAKE_INTENSITY / quakes[i].tics * left;
+
+        if (intensity > strongest)
+        {
+            strongest = intensity;
+        }
+    }
+
+    quake_x = R_QuakeJitter(strongest);
+    quake_y = R_QuakeJitter(strongest);
+    quake_z = R_QuakeJitter(strongest);
+}
+#endif
+
 //
 // R_SetupFrame
 //
@@ -1114,6 +1200,12 @@ void R_SetupFrame (player_t* player)
         viewx += FixedMul(side, finecosine[right]);
         viewy += FixedMul(side, finesine[right]);
     }
+#endif
+
+#ifdef __3DS__
+    viewx += quake_x;
+    viewy += quake_y;
+    viewz += quake_z;
 #endif
 
     // [crispy] A11Y
@@ -1296,6 +1388,10 @@ static void R_UpdateStereoViews (fixed_t shift)
 
 void R_RenderPlayerView (player_t* player)
 {
+#ifdef __3DS__
+    R_UpdateQuake(player);
+#endif
+
 #ifdef __3DS__
     if (GR_On())
     {

@@ -866,6 +866,12 @@ static default_t extra_defaults_list[] =
     //
 
     CONFIG_VARIABLE_INT(n3ds_brightness),
+
+    //!
+    // Nintendo 3DS: shake the screen at explosions.
+    //
+
+    CONFIG_VARIABLE_INT(n3ds_screen_shake),
     CONFIG_VARIABLE_INT(n3ds_contrast),
 
     //!

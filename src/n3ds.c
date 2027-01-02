@@ -203,6 +203,7 @@ int n3ds_stereo_depth = 3;
 int n3ds_cstick_dead_zone = 15;
 int n3ds_cstick_speed = 10;
 int n3ds_brightness = 0;
+int n3ds_screen_shake = 1;
 int n3ds_contrast = 0;
 
 void N3DS_BindVariables(void)
@@ -225,6 +226,7 @@ void N3DS_BindVariables(void)
     M_BindIntVariable("n3ds_cstick_dead_zone", &n3ds_cstick_dead_zone);
     M_BindIntVariable("n3ds_cstick_speed",   &n3ds_cstick_speed);
     M_BindIntVariable("n3ds_brightness",     &n3ds_brightness);
+    M_BindIntVariable("n3ds_screen_shake",   &n3ds_screen_shake);
     M_BindIntVariable("n3ds_contrast",       &n3ds_contrast);
 
     {

@@ -44,6 +44,7 @@
 #include "s_musinfo.h" // [crispy] S_ParseMusInfo()
 
 #include "doomstat.h"
+#include "r_main.h"
 
 #include "p_mapformat.h" // [crispy] support extended node formats
 
@@ -1255,6 +1256,10 @@ P_SetupLevel
     Z_FreeTags (PU_LEVEL, PU_PURGELEVEL-1);
 
     // UNUSED W_Profile ();
+#ifdef __3DS__
+    R_ClearQuakes();
+#endif
+
     P_InitThinkers ();
 
     // if working with a devlopment map, reload it

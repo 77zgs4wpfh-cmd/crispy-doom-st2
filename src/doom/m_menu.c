@@ -943,6 +943,7 @@ enum
     stick_sep,
     stick_bright,
     stick_contrast,
+    stick_shake,
     stick_sep2,
     stick_next,
     stick_prev,
@@ -977,6 +978,11 @@ static void M_N3DSChangeContrast(int choice)
     M_N3DSChangePicture(&n3ds_contrast, choice);
 }
 
+static void M_N3DSChangeScreenShake(int choice)
+{
+    n3ds_screen_shake = !n3ds_screen_shake;
+}
+
 static menuitem_t N3DSStickMenu[] =
 {
     {3, "", M_N3DSChangeStickSpeed, 's'},
@@ -984,6 +990,7 @@ static menuitem_t N3DSStickMenu[] =
     {-1, "", 0, '\0'},
     {3, "", M_N3DSChangeBrightness, 'b'},
     {3, "", M_N3DSChangeContrast, 'c'},
+    {3, "", M_N3DSChangeScreenShake, 'k'},
     {-1, "", 0, '\0'},
     {1, "", M_CrispnessNext, 'n'},
     {1, "", M_CrispnessPrev, 'p'},
@@ -1975,6 +1982,8 @@ static void M_DrawN3DSStick(void)
     M_DrawN3DSChoice(stick_bright, "Brightness", bright, true);
     M_snprintf(contrast, sizeof(contrast), "%d", n3ds_contrast);
     M_DrawN3DSChoice(stick_contrast, "Contrast", contrast, true);
+    M_DrawN3DSChoice(stick_shake, "Screen Shake",
+                     n3ds_screen_shake ? "On" : "Off", true);
 
     M_DrawCrispnessGoto(stick_next, "Next Page >");
     M_DrawCrispnessGoto(stick_prev, "< Prev Page");

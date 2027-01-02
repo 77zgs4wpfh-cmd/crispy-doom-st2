@@ -205,4 +205,12 @@ void R_InitColormaps(void);
 void R_ExecuteSetViewSize(void);
 
 
+#ifdef __3DS__
+struct mobj_s;
+
+// [3DS] Screen shake, as the RetroShake mod's.
+void R_AddQuake (const struct mobj_s *mo, int tics);
+void R_ClearQuakes (void);
+#endif
+
 #endif
