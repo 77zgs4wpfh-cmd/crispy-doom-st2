@@ -591,6 +591,14 @@ void R_ProjectSprite (mobj_t* thing)
     fixed_t             interpz;
     fixed_t             interpangle;
 
+#ifdef __3DS__
+    // [3DS] never yourself: the screen shake can step back
+    if (thing == viewplayer->mo)
+    {
+	return;
+    }
+#endif
+
     // [AM] Interpolate between current and last position,
     //      if prudent.
     if (crispy->uncapped &&

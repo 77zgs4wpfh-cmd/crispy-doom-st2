@@ -899,6 +899,7 @@ static boolean Translucent(int flags)
 }
 static void AddThing(mobj_t *thing, sector_t *sec)
 {
+    if (thing == viewplayer->mo) return; // [3DS] never yourself: the screen shake can step back
     const boolean lerp = crispy->uncapped && thing->interp == true && leveltime > oldleveltime;
     const fixed_t fx = lerp ? LerpFixed(thing->oldx, thing->x) : thing->x, fy = lerp ? LerpFixed(thing->oldy, thing->y) : thing->y, fz = lerp ? LerpFixed(thing->oldz, thing->z) : thing->z;
     const angle_t angle = lerp ? LerpAngle(thing->oldangle, thing->angle) : thing->angle; const float x = F(fx - viewx), y = F(fy - viewy);
