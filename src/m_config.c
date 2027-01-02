@@ -868,6 +868,12 @@ static default_t extra_defaults_list[] =
     CONFIG_VARIABLE_INT(n3ds_brightness),
 
     //!
+    // Nintendo 3DS: the PlayStation's fire sky in Doom's episode 3.
+    //
+
+    CONFIG_VARIABLE_INT(n3ds_fire_sky),
+
+    //!
     // Nintendo 3DS: screen shake at explosions, 0 (off) to 4.
     //
 

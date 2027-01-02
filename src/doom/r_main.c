@@ -1466,6 +1466,10 @@ void R_RenderPlayerView (player_t* player)
 {
 #ifdef __3DS__
     R_UpdateQuake(player);
+    if (R_FireSky())
+    {
+        R_UpdateFireSky();
+    }
 #endif
 
 #ifdef __3DS__

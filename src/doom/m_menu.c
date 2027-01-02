@@ -944,6 +944,7 @@ enum
     stick_bright,
     stick_contrast,
     stick_shake,
+    stick_fire,
     stick_sep2,
     stick_next,
     stick_prev,
@@ -984,6 +985,11 @@ static void M_N3DSChangeScreenShake(int choice)
                                         + (choice ? 1 : -1));
 }
 
+static void M_N3DSChangeFireSky(int choice)
+{
+    n3ds_fire_sky = !n3ds_fire_sky;
+}
+
 static menuitem_t N3DSStickMenu[] =
 {
     {3, "", M_N3DSChangeStickSpeed, 's'},
@@ -992,6 +998,7 @@ static menuitem_t N3DSStickMenu[] =
     {3, "", M_N3DSChangeBrightness, 'b'},
     {3, "", M_N3DSChangeContrast, 'c'},
     {3, "", M_N3DSChangeScreenShake, 'k'},
+    {3, "", M_N3DSChangeFireSky, 'f'},
     {-1, "", 0, '\0'},
     {1, "", M_CrispnessNext, 'n'},
     {1, "", M_CrispnessPrev, 'p'},
@@ -1986,6 +1993,9 @@ static void M_DrawN3DSStick(void)
     M_snprintf(shake, sizeof(shake), "%d", n3ds_shake_strength);
     M_DrawN3DSChoice(stick_shake, "Screen Shake",
                      n3ds_shake_strength ? shake : "Off", true);
+
+    M_DrawN3DSChoice(stick_fire, "Fire Sky (Episode 3)",
+                     n3ds_fire_sky ? "On" : "Off", true);
 
     M_DrawCrispnessGoto(stick_next, "Next Page >");
     M_DrawCrispnessGoto(stick_prev, "< Prev Page");

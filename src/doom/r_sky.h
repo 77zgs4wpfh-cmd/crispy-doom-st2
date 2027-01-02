@@ -37,4 +37,17 @@ extern int		skytexturemid;
 // Called whenever the view size changes.
 void R_InitSkyMap (void);
 
+#ifdef __3DS__
+// [3DS] The PlayStation's fire, as the sky of Doom 1's episode 3. Its
+// picture is FIRE_SIZE square, stored by columns, and drawn unstretched
+// with row FIRE_MID at the middle of the view.
+#include "doomtype.h"
+#define FIRE_SIZE 256
+#define FIRE_MID 100
+
+boolean R_FireSky (void);          // is it on, here and now?
+int R_UpdateFireSky (void);        // once a frame; a new number when it moved
+byte *R_FireColumn (int x);
+#endif
+
 #endif

@@ -980,6 +980,38 @@ static void AddWeapon(void)
     }
     pspr_interp = true;
 }
+// The fire's picture, in two textures by turns: the GPU may still be reading
+// the last one.
+static gtex_t *FireTexture(void)
+{
+    static gtex_t textures[2];
+    static int shown = 0, seen = -1, colors = -1;
+    const int frame = R_UpdateFireSky();
+    gtex_t *g;
+    u32 *picture;
+    int x, y, k;
+
+    if (textures[shown].made && frame == seen && base_key == colors) return &textures[shown];
+    g = &textures[shown ^ 1];
+    if (!g->made)
+    {
+        if (!C3D_TexInit(&g->tex[0], FIRE_SIZE, FIRE_SIZE, GPU_RGBA8)) return NULL;
+        for (k = 1; k < 4; ++k) g->tex[k] = g->tex[0];
+        g->w = g->pw = g->h = g->ph = FIRE_SIZE; g->made = true;
+    }
+    if (!(picture = malloc(FIRE_SIZE * FIRE_SIZE * 4))) return NULL;
+    for (x = 0; x < FIRE_SIZE; ++x)
+    {
+        const byte *column = R_FireColumn(x);
+        for (y = 0; y < FIRE_SIZE; ++y) picture[y * FIRE_SIZE + x] = base_colors[column[y]];
+    }
+    Tile(g->tex[0].data, picture, FIRE_SIZE, FIRE_SIZE);
+    free(picture);
+    GSPGPU_FlushDataCache(g->tex[0].data, FIRE_SIZE * FIRE_SIZE * 4);
+    SetFilters(g);
+    shown ^= 1; seen = frame; colors = base_key;
+    return g;
+}
 static void AddSky(void)
 {
     // As R_DrawPlanes: a column of the picture for each direction, 1024 all around.
@@ -989,8 +1021,10 @@ static void AddSky(void)
         const line_t *l = &lines[sectors[i].sky & ~PL_SKYFLAT]; const side_t *s = *l->sidenum + sides;
         tex = texturetranslation[s->toptexture]; mid = F(s->rowoffset) - 28; add = (float) ((angle_t) s->textureoffset / 4294967296.0 * 1024.0); if (l->special != 272) sign = -1; break;
     }
-    scene.sky = NULL; if (tex < 0 || !(g = Wall(tex, false))) return;
-    h = g->h; if (crispy->stretchsky && h < 200) scale = scale * h / 228.0f, mid = mid * h / 228.0f;
+    const boolean burning = tex == skytexture && R_FireSky();
+    scene.sky = NULL; if (tex < 0 || !(g = burning ? FireTexture() : Wall(tex, false))) return;
+    if (burning) mid = FIRE_MID, add = 0, sign = 1;
+    h = g->h; if (!burning && crispy->stretchsky && h < 200) scale = scale * h / 228.0f, mid = mid * h / 228.0f;
     scene.sky = g; scene.sky_first = nv; if (!(v = Add(34))) { scene.sky = NULL; return; }
     for (i = 0; i <= 16; ++i, v += 2)
     {

@@ -183,6 +183,7 @@ extern int n3ds_touch_turn;  // sliding on the bottom screen turns
 extern int n3ds_touch_speed; // 1-10
 extern int n3ds_cstick_dead_zone; // sideways, percent: 0-50
 extern int n3ds_shake_strength;     // Doom: 0 (off) to 4; 1 is the mod's
+extern int n3ds_fire_sky;         // Doom 1, episode 3
 extern int n3ds_brightness;       // 0-10
 extern int n3ds_contrast;         // 0-10
 int N3DS_AdjustColor(int value);  // a palette color's channel, by both

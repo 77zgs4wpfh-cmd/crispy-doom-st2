@@ -489,6 +489,18 @@ void R_DrawPlanes (void)
 	        dc_texturemid = dc_texturemid * dc_texheight / SKYSTRETCH_HEIGHT;
 	    }
 
+#ifdef __3DS__
+	    // [3DS] the fire: its own picture and place, never stretched
+	    const boolean burning = texture == skytexture && R_FireSky();
+
+	    if (burning)
+	    {
+		dc_iscale = pspriteiscale>>detailshift;
+		dc_texturemid = FIRE_MID<<FRACBITS;
+		dc_texheight = FIRE_SIZE;
+	    }
+#endif
+
 	    for (x=pl->minx ; x <= pl->maxx ; x++)
 	    {
 		dc_yl = pl->top[x];
@@ -499,6 +511,12 @@ void R_DrawPlanes (void)
 		    angle = ((an + xtoviewangle[x])^flip)>>ANGLETOSKYSHIFT;
 		    dc_x = x;
 		    dc_source = R_GetColumn(texture, angle);
+#ifdef __3DS__
+		    if (burning)
+		    {
+			dc_source = R_FireColumn(angle);
+		    }
+#endif
 		    colfunc ();
 		}
 	    }
