@@ -1106,7 +1106,7 @@ static void R_UpdateQuake (const player_t *player)
 
     quake_x = quake_y = quake_z = 0;
 
-    if (!n3ds_screen_shake || paused || (menuactive && !netgame))
+    if (!n3ds_shake_strength || paused || (menuactive && !netgame))
     {
         return;
     }
@@ -1123,7 +1123,8 @@ static void R_UpdateQuake (const player_t *player)
             continue;
         }
 
-        intensity = QUAKE_INTENSITY / quakes[i].tics * left;
+        intensity = QUAKE_INTENSITY * BETWEEN(0, 4, n3ds_shake_strength)
+                  / quakes[i].tics * left;
 
         if (intensity > strongest)
         {

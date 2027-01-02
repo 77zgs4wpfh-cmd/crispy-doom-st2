@@ -980,7 +980,8 @@ static void M_N3DSChangeContrast(int choice)
 
 static void M_N3DSChangeScreenShake(int choice)
 {
-    n3ds_screen_shake = !n3ds_screen_shake;
+    n3ds_shake_strength = BETWEEN(0, 4, n3ds_shake_strength
+                                        + (choice ? 1 : -1));
 }
 
 static menuitem_t N3DSStickMenu[] =
@@ -1968,7 +1969,7 @@ static void M_DrawN3DS(void)
 
 static void M_DrawN3DSStick(void)
 {
-    char dead[8], speed[8], bright[8], contrast[8];
+    char dead[8], speed[8], bright[8], contrast[8], shake[8];
 
     M_DrawCrispnessBackground();
     M_DrawCrispnessHeader("C-Stick and Picture");
@@ -1982,8 +1983,9 @@ static void M_DrawN3DSStick(void)
     M_DrawN3DSChoice(stick_bright, "Brightness", bright, true);
     M_snprintf(contrast, sizeof(contrast), "%d", n3ds_contrast);
     M_DrawN3DSChoice(stick_contrast, "Contrast", contrast, true);
+    M_snprintf(shake, sizeof(shake), "%d", n3ds_shake_strength);
     M_DrawN3DSChoice(stick_shake, "Screen Shake",
-                     n3ds_screen_shake ? "On" : "Off", true);
+                     n3ds_shake_strength ? shake : "Off", true);
 
     M_DrawCrispnessGoto(stick_next, "Next Page >");
     M_DrawCrispnessGoto(stick_prev, "< Prev Page");
