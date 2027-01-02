@@ -1098,6 +1098,76 @@ static fixed_t R_QuakeJitter (fixed_t intensity)
     return intensity ? rand() % (2 * intensity + 1) - intensity : 0;
 }
 
+// The shaking view must stay inside the room, or the map's holes show
+// (flashes of wrong colors). QUAKE_MARGIN leaves room for the 3D eyes and
+// the graphics chip's near plane.
+#define QUAKE_MARGIN 10.0
+
+static double R_LineDistance (const line_t *line, double x, double y)
+{
+    const double x1 = line->v1->x, y1 = line->v1->y;
+    const double dx = line->dx, dy = line->dy;
+    const double len = dx * dx + dy * dy;
+    double t = len > 0 ? ((x - x1) * dx + (y - y1) * dy) / len : 0;
+
+    t = BETWEEN(0.0, 1.0, t);
+
+    return hypot(x - x1 - t * dx, y - y1 - t * dy) / FRACUNIT;
+}
+
+// Would the view be too near something it can't see over, and nearer than
+// without the shake?
+static boolean R_QuakeBlocked (const player_t *player, fixed_t dx, fixed_t dy)
+{
+    const double x = player->mo->x, y = player->mo->y;
+    const fixed_t z = player->viewz;
+    int i;
+
+    for (i = 0; i < numlines; i++)
+    {
+        const line_t *line = &lines[i];
+        double distance;
+
+        if (line->backsector
+         && line->frontsector->floorheight < z - 4 * FRACUNIT
+         && line->backsector->floorheight < z - 4 * FRACUNIT
+         && line->frontsector->ceilingheight > z + 4 * FRACUNIT
+         && line->backsector->ceilingheight > z + 4 * FRACUNIT)
+        {
+            continue;
+        }
+
+        distance = R_LineDistance(line, x + dx, y + dy);
+
+        if (distance < QUAKE_MARGIN && distance < R_LineDistance(line, x, y))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static void R_KeepQuakeInside (const player_t *player)
+{
+    const sector_t *sector;
+    fixed_t low, high;
+    int tries;
+
+    for (tries = 0; (quake_x || quake_y)
+                    && R_QuakeBlocked(player, quake_x, quake_y); tries++)
+    {
+        quake_x = tries < 2 ? quake_x / 2 : 0;
+        quake_y = tries < 2 ? quake_y / 2 : 0;
+    }
+
+    sector = R_PointInSubsector(player->mo->x + quake_x,
+                                player->mo->y + quake_y)->sector;
+    low = sector->floorheight + 6 * FRACUNIT - player->viewz;
+    high = sector->ceilingheight - 6 * FRACUNIT - player->viewz;
+    quake_z = BETWEEN(MIN(low, 0), MAX(high, 0), quake_z);
+}
+
 // Once a frame, so that both eyes see the same.
 static void R_UpdateQuake (const player_t *player)
 {
@@ -1135,6 +1205,11 @@ static void R_UpdateQuake (const player_t *player)
     quake_x = R_QuakeJitter(strongest);
     quake_y = R_QuakeJitter(strongest);
     quake_z = R_QuakeJitter(strongest);
+
+    if (strongest)
+    {
+        R_KeepQuakeInside(player);
+    }
 }
 #endif
 
