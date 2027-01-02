@@ -22,6 +22,10 @@
 
 #ifdef __3DS__
 
+#include "p_local.h"
+#include "p_inter.h"
+#include "deh_str.h"
+#include "d_englsh.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -76,6 +80,34 @@ static void DrawStatusBar(pixel_t *screen, int y)
     }
 }
 
+// IDBEHOLDL from a button: on as the cheat gives it (it runs out as usual),
+// and off again. Not where cheats are off.
+static void VisorButton(pixel_t *screen, int y)
+{
+    player_t *plyr = &players[consoleplayer];
+
+    if (netgame || demoplayback || gameskill == sk_nightmare)
+    {
+        return;
+    }
+
+    // green while it is on
+    if (N3DS_VisorButton(screen, y, 100, 0,
+                         plyr->powers[pw_infrared] ? 112 : 4))
+    {
+        if (plyr->powers[pw_infrared])
+        {
+            plyr->powers[pw_infrared] = 0;
+        }
+        else
+        {
+            P_GivePower(plyr, pw_infrared);
+        }
+
+        plyr->message = DEH_String(STSTR_BEHOLDX);
+    }
+}
+
 // The map at row y, with its zoom buttons (gray, black and white in
 // Doom's palette).
 static void DrawMap(pixel_t *screen, int y, int height)
@@ -84,6 +116,7 @@ static void DrawMap(pixel_t *screen, int y, int height)
 
     AM_DrawBottom(screen, y, N3DS_BOTTOM_WIDTH, height, zoom);
     N3DS_DrawMapButtons(screen, y, height, 100, 0, 4);
+    VisorButton(screen, y + 4);
 }
 
 // The weapon buttons: Doom's seven numbers, the chainsaw with the fist and
@@ -150,6 +183,7 @@ boolean N3DS_DoomDrawBottom(pixel_t *screen)
         // The keyboard button stays; out of the way of a bar at the top.
         N3DS_KeyboardButton(screen, bar && n3ds_hud_position == 0
                                     ? height - 28 : 4, 100, 0, 4);
+        VisorButton(screen, bar && n3ds_hud_position == 0 ? height - 28 : 4);
     }
     else if (bar && n3ds_hud_position == 2)
     {

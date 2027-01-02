@@ -187,6 +187,9 @@ extern int n3ds_brightness;       // 0-10
 extern int n3ds_contrast;         // 0-10
 int N3DS_AdjustColor(int value);  // a palette color's channel, by both
 // The keyboard button, drawn and tapped (for when the map is not shown).
+// The light visor button: true when tapped.
+boolean N3DS_VisorButton(pixel_t *screen, int y, int gray, int black,
+                         int lens);
 void N3DS_KeyboardButton(pixel_t *screen, int y, int gray, int black,
                          int white);
 extern int n3ds_cstick_speed;     // turning, 1-20 (10 as before)

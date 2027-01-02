@@ -363,7 +363,7 @@ boolean N3DS_GetTouch(int *x, int *y)
     return true;
 }
 
-static struct { int x, y, w, h; } reserved[4];
+static struct { int x, y, w, h; } reserved[8];
 static int num_reserved = 0;
 
 // The keyboard on the bottom screen is open (see N3DS_ShowKeyboard).
@@ -558,6 +558,31 @@ void N3DS_KeyboardButton(pixel_t *screen, int y, int gray, int black,
     }
 
     was_touching = touching;
+}
+
+// The light visor button, right of the keyboard button: drawn, and true
+// once for each tap. Its lenses take the color given.
+boolean N3DS_VisorButton(pixel_t *screen, int y, int gray, int black,
+                         int lens)
+{
+    static boolean was_touching = false;
+    const int x = BUTTON_X + BUTTON_SIZE + 8;
+    int tx, ty;
+    const boolean touching = N3DS_GetTouch(&tx, &ty);
+    const boolean tapped = touching && !was_touching
+                        && tx >= x && tx < x + BUTTON_SIZE + 4
+                        && ty >= y && ty < y + BUTTON_SIZE + 4;
+
+    N3DS_ReserveTouch(x, y, BUTTON_SIZE + 4, BUTTON_SIZE + 4);
+
+    FillRect(screen, x, y, BUTTON_SIZE, BUTTON_SIZE, gray);
+    FillRect(screen, x + 2, y + 2, BUTTON_SIZE - 4, BUTTON_SIZE - 4, black);
+    FillRect(screen, x + 4, y + 9, 7, 6, lens);
+    FillRect(screen, x + 13, y + 9, 7, 6, lens);
+    FillRect(screen, x + 11, y + 10, 2, 2, lens);
+
+    was_touching = touching;
+    return tapped;
 }
 
 void N3DS_DrawMapButtons(pixel_t *screen, int map_y, int map_height,
